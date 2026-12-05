@@ -6,6 +6,10 @@
 - Pour la correspondance Vibe Studio → scaffold (stack, noms de modules, notes pédagogiques) : lire `docs/2026-12-04-app-escalade-plan.md`.
 - Utiliser le vocabulaire de `GLOSSARY.md` (palier, pompe, 4x4, resi, CR, blocage, carnet de croix).
 
+## Workflow git
+
+- Ne jamais commiter directement sur `master` : créer une branche `feat/<sujet>` (ou `fix/`, `docs/`), ouvrir une PR avec `gh pr create`, merger après revue. `master` reste déployable à tout moment.
+
 ## Garde-fous
 
 - Les règles du protocole d'entraînement s'appliquent telles quelles : le code les encode, il ne les réinterprète ni ne les optimise.
