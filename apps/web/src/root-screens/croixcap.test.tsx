@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+import { Home } from "./croixcap";
+
+const PROPOSITION = {
+  gym_nom: "BlocParty",
+  palier_actuel: "2",
+  palier_propose: "3",
+  recuperation_restante_minutes: 0,
+  repos_allonge: false,
+  options: [
+    {
+      titre: "4x4 — palier 3",
+      description: "4 séries de 4 voies calibrées sur les bleus (jamais les rouges), palier 3.",
+      palier: "3",
+      duree_minutes: 60,
+      exercices: ["Échauffement technique", "4x4", "Descente + étirements"],
+      seance_id: 1,
+    },
+    {
+      titre: "Volume continu",
+      description: "Volume continu calibré sur les bleus (jamais les rouges).",
+      palier: "3",
+      duree_minutes: 45,
+      exercices: ["Échauffement technique", "Volume continu", "Descente + étirements"],
+      seance_id: 2,
+    },
+  ],
+};
+
+const reponse = (data: unknown) =>
+  new Response(JSON.stringify(data), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+  });
+
+interface Appel {
+  url: string;
+  init?: RequestInit;
+}
+
+let appels: Appel[];
+const vraiFetch = globalThis.fetch;
+
+const renderHome = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <Home />
+    </QueryClientProvider>
+  );
+};
+
+beforeEach(() => {
+  appels = [];
+  globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+    appels.push({ url: String(url), init });
+    return reponse(PROPOSITION);
+  }) as unknown as typeof fetch;
+});
+
+afterEach(() => {
+  cleanup();
+  globalThis.fetch = vraiFetch;
+});
+
+describe("home glanceable", () => {
+  test("la carte « Séance du jour » et le badge du cycle sont visibles sans ouvrir le chat", async () => {
+    renderHome();
+
+    expect(await screen.findByText("Séance du jour")).toBeTruthy();
+    expect(await screen.findByText(/Palier 2 · récup OK/u)).toBeTruthy();
+    // Les 2 options proposées sont lisibles d’un coup d’œil, chat fermé.
+    expect(screen.getAllByText("4x4 — palier 3").length).toBeGreaterThan(0);
+    expect(screen.getByText("Volume continu")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("le chat s’ouvre en bottom-sheet non modale : la home reste visible au-dessus", async () => {
+    renderHome();
+
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.getAttribute("aria-modal")).toBe("false");
+    // Non modale : la carte reste présente derrière.
+    expect(screen.getByText("Séance du jour")).toBeTruthy();
+  });
+
+  test("choisir une option dans le chat appelle POST /api/v1/seance/choisir", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("4x4 — palier 3", { selector: "button" }));
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/choisir"));
+      expect(appel).toBeTruthy();
+      expect(appel?.init?.method).toBe("POST");
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({ seance_id: 1 });
+    });
+  });
+
+  test("une salle non enregistrée est créée à la volée via le chat (nom + état du jour)", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.change(screen.getByLabelText(/Nom de la salle/u), {
+      target: { value: "Annot" },
+    });
+    fireEvent.click(screen.getByLabelText(/Kilter disponible/u));
+    fireEvent.click(screen.getByText("Proposer dans cette salle"));
+
+    await waitFor(() => {
+      // Le dernier appel du-jour est celui du chat (le premier charge la home).
+      const appel = appels.filter((a) => a.url.endsWith("/api/v1/seance/du-jour")).at(-1);
+      expect(appel).toBeTruthy();
+      const body = JSON.parse(String(appel?.init?.body));
+      expect(body.gym_nom).toBe("Annot");
+      expect(body.etat_du_jour.kilter_disponible).toBe(false);
+    });
+  });
+});
