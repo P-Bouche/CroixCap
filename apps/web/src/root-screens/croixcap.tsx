@@ -2,8 +2,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { RootScreens, RootTexts, StarterScreenProps } from "../root-screens";
-import type { ContexteSalle } from "../seance-du-jour";
-import { choisirSeance, fetchSeanceDuJour } from "../seance-du-jour";
+import type { Adaptation, ContexteSalle } from "../seance-du-jour";
+import {
+  adapterSeance,
+  choisirAdaptation,
+  choisirSeance,
+  fetchBlocages,
+  fetchSeanceDuJour,
+} from "../seance-du-jour";
 
 /**
  * La contribution CroixCap des écrans racine : l'app est en français (`lang="fr"`) et sa page
@@ -44,6 +50,17 @@ const bouton =
   "min-h-[44px] min-w-[44px] rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-neutral-950";
 const boutonSecondaire =
   "min-h-[44px] min-w-[44px] rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 font-semibold text-neutral-100";
+const chip =
+  "min-h-[44px] rounded-full border border-neutral-700 bg-neutral-900 px-4 py-3 text-sm font-semibold text-neutral-100";
+
+/** Libellés français des blocages canoniques (les chips du raccourci 2 taps). */
+const LIBELLES_BLOCAGES: Record<string, string> = {
+  kilter: "Kilter indisponible",
+  foule: "Salle pleine",
+  section_fermee: "Section fermée",
+  fatigue: "Fatigue",
+  meteo: "Météo",
+};
 
 /** La home glanceable de CroixCap : badge d’état du cycle + carte « Séance du jour » + chat. */
 export const Home = () => {
@@ -57,11 +74,41 @@ export const Home = () => {
   const [nomSalle, setNomSalle] = useState("");
   const [kilterDispo, setKilterDispo] = useState(true);
   const [frequentation, setFrequentation] = useState("calme");
+  const [blocageOuvert, setBlocageOuvert] = useState(false);
+  const [texteBlocage, setTexteBlocage] = useState("");
+  const [adaptation, setAdaptation] = useState<Adaptation | null>(null);
+  const [adaptationChoisie, setAdaptationChoisie] = useState("");
+
+  // Chips de blocage contextuels à la salle du jour (équipement déclaré dans le Gym).
+  const gymNom = data?.gym_nom;
+  const { data: chips } = useQuery({
+    queryKey: ["blocages", gymNom],
+    queryFn: () => fetchBlocages(gymNom ?? ""),
+    enabled: chatOuvert && blocageOuvert && Boolean(gymNom),
+  });
+
+  const seanceDuJour = choix ?? data?.options[0]?.seance_id ?? null;
 
   const choisir = async (seanceId: number) => {
     await choisirSeance(seanceId);
     setChoix(seanceId);
     await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+  };
+
+  const declarerBlocage = async (blocage: string) => {
+    if (seanceDuJour === null) return;
+    if (choix === null) {
+      // Adapter, c'est déjà choisir : les autres propositions du jour sont écartées.
+      await choisirSeance(seanceDuJour);
+      setChoix(seanceDuJour);
+    }
+    setAdaptation(await adapterSeance(seanceDuJour, blocage));
+  };
+
+  const choisirUneAdaptation = async (titre: string) => {
+    if (seanceDuJour === null) return;
+    await choisirAdaptation(seanceDuJour, titre);
+    setAdaptationChoisie(titre);
   };
 
   const proposerDansLaSalle = async () => {
@@ -199,6 +246,73 @@ export const Home = () => {
                 Proposer dans cette salle
               </button>
             </fieldset>
+            <button
+              type="button"
+              className={boutonSecondaire}
+              onClick={() => setBlocageOuvert(true)}
+            >
+              Quelque chose bloque
+            </button>
+            {blocageOuvert && (
+              <fieldset className="flex flex-col gap-2 rounded-xl border border-neutral-800 p-3">
+                <legend className="px-1 text-sm font-semibold">
+                  Déclarer un blocage
+                </legend>
+                <ul className="flex flex-wrap gap-2">
+                  {(chips?.blocages ?? []).map((blocage) => (
+                    <li key={blocage}>
+                      <button
+                        type="button"
+                        className={chip}
+                        onClick={() => declarerBlocage(blocage)}
+                      >
+                        {LIBELLES_BLOCAGES[blocage] ?? blocage}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <label className="flex flex-col gap-1 text-sm">
+                  Déclare ce qui bloque (texte libre)
+                  <input
+                    className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+                    value={texteBlocage}
+                    onChange={(e) => setTexteBlocage(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={bouton}
+                  disabled={texteBlocage.trim() === ""}
+                  onClick={() => declarerBlocage(texteBlocage.trim())}
+                >
+                  Déclarer le blocage
+                </button>
+              </fieldset>
+            )}
+            {adaptation && (
+              <section aria-label="Adaptations proposées" className="flex flex-col gap-2">
+                <h3 className="text-sm font-semibold">
+                  Adaptations — une seule variable change
+                </h3>
+                <ul className="flex flex-col gap-2">
+                  {adaptation.options.map((option) => (
+                    <li key={option.titre}>
+                      <button
+                        type="button"
+                        className={boutonSecondaire}
+                        aria-pressed={adaptationChoisie === option.titre}
+                        onClick={() => choisirUneAdaptation(option.titre)}
+                      >
+                        {option.titre}
+                        {adaptationChoisie === option.titre
+                          ? " — adaptation enregistrée"
+                          : ""}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <button
               type="button"
               className={boutonSecondaire}

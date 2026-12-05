@@ -59,3 +59,35 @@ export const fetchSeanceDuJour = (
 
 export const choisirSeance = (seanceId: number): Promise<{ seance_id: number }> =>
   post("/choisir", { seance_id: seanceId });
+
+const optionAdaptationSchema = z.object({
+  titre: z.string(),
+  description: z.string(),
+  variable_changee: z.string(),
+  exercices: z.array(z.string()),
+});
+
+const adaptationSchema = z.object({
+  blocage: z.string(),
+  options: z.array(optionAdaptationSchema),
+});
+
+export type OptionAdaptation = z.infer<typeof optionAdaptationSchema>;
+export type Adaptation = z.infer<typeof adaptationSchema>;
+
+/** Les chips « Quelque chose bloque » du jour, contextuels à l'équipement de la salle. */
+export const fetchBlocages = (gymNom: string): Promise<{ blocages: string[] }> =>
+  post("/blocages", { gym_nom: gymNom }).then(
+    (data) => z.object({ blocages: z.array(z.string()) }).parse(data)
+  );
+
+/** Déclare le blocage (texte libre du chat ou chip 2 taps) → 2-3 adaptations. */
+export const adapterSeance = (seanceId: number, blocage: string): Promise<Adaptation> =>
+  post("/adapter", { seance_id: seanceId, blocage }).then((data) => adaptationSchema.parse(data));
+
+/** Enregistre l'adaptation choisie dans la séance. */
+export const choisirAdaptation = (
+  seanceId: number,
+  adaptation: string
+): Promise<{ adaptation_choisie: string }> =>
+  post("/adaptation", { seance_id: seanceId, adaptation });
