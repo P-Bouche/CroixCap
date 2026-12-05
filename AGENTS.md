@@ -9,6 +9,7 @@
 ## Workflow git
 
 - Ne jamais commiter directement sur `master` : créer une branche `feat/<sujet>` (ou `fix/`, `docs/`), ouvrir une PR avec `gh pr create`, merger après revue. `master` reste déployable à tout moment.
+- Commits au format conventionnel `type(scope): sujet` (feat, fix, docs, chore, refactor, test, style, build, ci, perf) — imposé par le hook `commit-msg`.
 
 ## Garde-fous
 
