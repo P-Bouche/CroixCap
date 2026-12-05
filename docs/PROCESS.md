@@ -18,7 +18,10 @@ Niveau de rigueur visé : **équivalent DO-178 DAL C/D** (app perso, pas de risq
 
 1. **Tests exécutés par l'orchestrateur** (pas seulement rapportés par l'implémenteur), résultats en commentaire de PR. Non-vert = pas de merge.
 2. **Revue outillée systématique** : `code-review` + `ponytail-review` sur la diff ; les flags sont traités ou explicitement assumés en commentaire.
-3. **Revue humaine** : Paul revoit systématiquement les PR qui touchent aux règles du protocole, au schéma de données, ou à la sécurité ; les autres PR (docs, UI isolée) en spot-check.
+3. **Revue humaine** — spot-check défini concrètement :
+   - **100 %** des PR touchant aux règles du protocole, au schéma/migrations, à la sécurité/auth, à `docs/adr/`, `AGENTS.md`, `PROCESS.md` ;
+   - **100 %** des PR de plus de 300 lignes de diff ;
+   - sinon **1 PR sur 3 tirée au sort** (les autres sont couvertes par les revues outillées + tests).
 4. **Branches protégées** : `master` et `integration/*` exigent une PR (push direct, force-push, suppression interdits).
 
 ## 4. Workflow de travail
