@@ -4,20 +4,20 @@ Niveau de rigueur visé : **équivalent DO-178 DAL C/D** (app perso, pas de risq
 
 ## 1. Sources de vérité
 
-- `docs/2026-12-04-app-escalade-design.md` : spec figée (v1). Toute modification = ADR (change control), jamais d'édition en silence.
-- Tickets GitHub (#2–#10) : chaque ticket = une exigence, avec critères d'acceptation.
+- `docs/2026-12-04-app-escalade-design.md` : **doc de design** figé (v1), référence de conception — pas une spec. Toute modification = ADR (change control), jamais d'édition en silence.
+- Tickets GitHub (#2–#10) : **un ticket = une fonctionnalité**, pouvant porter **plusieurs exigences** (les critères d'acceptation). C'est plus sain qu'une exigence par ticket.
 - `GLOSSARY.md` : vocabulaire obligatoire. `docs/adr/` : décisions actées.
 
 ## 2. Traçabilité exigence → test → code
 
-- Chaque test cite le critère de ticket qu'il vérifie (commentaire ou nommage).
-- Chaque PR liste : exigence (ticket) → tests → fichiers touchés.
+- Chaque test cite le critère de ticket (l'exigence) qu'il vérifie (commentaire ou nommage).
+- Chaque PR liste : ticket (fonctionnalité) → critères (exigences) → tests → fichiers touchés.
 - Le ticket est fermé par la PR qui le livre ; les résultats de tests sont copiés en commentaire du ticket = dossier de vérification.
 
 ## 3. Gate de merge (aucun merge sans les 4)
 
-1. **Tests exécutés par l'orchestrateur** (pas seulement rapportés par l'implémenteur), résultats en commentaire de PR. Non-vert = pas de merge.
-2. **Revue outillée systématique** : `code-review` + `ponytail-review` sur la diff ; les flags sont traités ou explicitement assumés en commentaire.
+1. **Tests écrits par un agent *testeur* distinct de l'implémenteur**, joués par l'orchestrateur dès la fin de l'implémentation (résultats en commentaire de PR). Si non-vert : boucle d'itération implémentation ↔ test jusqu'au vert. Non-vert = pas de merge.
+2. **Revue outillée en fin de ticket par un agent dédié** : `code-review` + `ponytail-review` sur la diff ; les flags sont traités ou explicitement assumés en commentaire.
 3. **Revue humaine** — spot-check défini concrètement :
    - **100 %** des PR touchant aux règles du protocole, au schéma/migrations, à la sécurité/auth, à `docs/adr/`, `AGENTS.md`, `PROCESS.md` ;
    - **100 %** des PR de plus de 300 lignes de diff ;
@@ -28,9 +28,11 @@ Niveau de rigueur visé : **équivalent DO-178 DAL C/D** (app perso, pas de risq
 
 ```
 ticket (front) → branche ticket/NN-<slug> depuis integration/croixcap-v1
-  → implémenteur (subagent, worktree dédié, skill tdd) → push
-  → PR vers integration/croixcap-v1 → 4 gates → merge squash (message conventionnel)
-  → nouveau front → … → code-review final sur integration → PR vers master → revue Paul → merge
+  → agent implémenteur (subagent, worktree dédié) → push
+  → agent testeur (subagent distinct) écrit les tests → orchestrateur les joue
+  → si non-vert : itération implémentation ↔ test ; si vert : PR vers integration/croixcap-v1
+  → 4 gates → merge squash (message conventionnel)
+  → nouveau front → … → revue outillée finale par agent dédié sur integration → PR vers master → revue Paul → merge
 ```
 
 - Commits : format conventionnel `type(scope): sujet`, imposé par le hook `commit-msg`.
