@@ -23,11 +23,30 @@ const seanceDuJourSchema = z.object({
   palier_propose: z.string(),
   recuperation_restante_minutes: z.number(),
   repos_allonge: z.boolean(),
+  blocages_suggeres: z.array(z.string()),
   options: z.array(optionSchema),
 });
 
 export type SeanceDuJour = z.infer<typeof seanceDuJourSchema>;
 export type OptionSeance = z.infer<typeof optionSchema>;
+
+const adaptationSchema = z.object({
+  titre: z.string(),
+  description: z.string(),
+  variable: z.string(),
+  exercices: z.array(z.string()),
+});
+
+const propositionAdaptationSchema = z.object({
+  seance_id: z.number(),
+  gym_nom: z.string(),
+  blocage: z.string(),
+  blocages_suggeres: z.array(z.string()),
+  adaptations: z.array(adaptationSchema),
+});
+
+export type PropositionAdaptation = z.infer<typeof propositionAdaptationSchema>;
+export type Adaptation = z.infer<typeof adaptationSchema>;
 
 /** Contexte du chat : une salle non enregistrée (nom + état du jour) est créée à la volée. */
 export interface ContexteSalle {
@@ -59,3 +78,23 @@ export const fetchSeanceDuJour = (
 
 export const choisirSeance = (seanceId: number): Promise<{ seance_id: number }> =>
   post("/choisir", { seance_id: seanceId });
+
+/** Déclaration d'un blocage (chip canonique ou texte libre du chat) → 2-3 adaptations proposées. */
+export interface Blocage {
+  seance_id: number;
+  blocage?: string;
+  texte_libre?: string;
+  niveau_fatigue?: number;
+}
+
+export const fetchAdaptations = (
+  blocage: Blocage
+): Promise<PropositionAdaptation> =>
+  post("/adapter", blocage).then((data) => propositionAdaptationSchema.parse(data));
+
+/** Enregistre l'adaptation choisie dans la séance (champs blocage + adaptation choisie). */
+export const choisirAdaptation = (
+  seanceId: number,
+  index: number
+): Promise<{ seance_id: number; adaptation_choisie: string; blocages: string[] }> =>
+  post("/adaptation/choisir", { seance_id: seanceId, index });
