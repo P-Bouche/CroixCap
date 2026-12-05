@@ -1,0 +1,3 @@
+# Architecture hybride : base structurée + workflows pour les décisions
+
+Le design approuvé (2026-12-04) retient l'approche C : une base de données structurée pour les données (Profile, Gym, SessionBlock, ExerciseDB, CycleModule, PlanMacro, Seance, Ticklist, Sync) + UI mobile-first, et des workflows/agent pour les décisions (proposition de séance, adaptation, mise à jour du cycle, revue de fin de cycle). Alternative écartée : app full custom avec moteur de règles en dur (rigide, gros chantier) et agent conversationnel seul (données en texte brut, inexploitables pour stats, radar, synchro API). Conséquence : les règles du protocole vivent dans les workflows en s'appuyant sur les données structurées, et tout écart à ces règles (dérive) est un bug, pas une variante.

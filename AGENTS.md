@@ -1,0 +1,28 @@
+# CroixCap — app perso d'entraînement escalade
+
+## Contexte
+
+- Avant de toucher aux règles d'entraînement, au modèle de données ou aux workflows : lire `docs/2026-12-04-app-escalade-design.md` (design approuvé, source de vérité).
+- Pour la correspondance Vibe Studio → scaffold (stack, noms de modules, notes pédagogiques) : lire `docs/2026-12-04-app-escalade-plan.md`.
+- Utiliser le vocabulaire de `GLOSSARY.md` (palier, pompe, 4x4, resi, CR, blocage, carnet de croix).
+
+## Garde-fous
+
+- Les règles du protocole d'entraînement s'appliquent telles quelles : le code les encode, il ne les réinterprète ni ne les optimise.
+- Le compte rendu de séance tient en moins de 30 secondes sur mobile : toute proposition d'écran ou de flux qui allonge la saisie est refusée.
+- Les contenus d'exercices proviennent de sources légitimes uniquement (protocole perso, coach, contenus publics).
+- L'interface et les données métier sont en français.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live as GitHub issues in `P-Bouche/CroixCap` (via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical triage labels are used as-is: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
