@@ -39,8 +39,20 @@ ticket (front) → branche ticket/NN-<slug> depuis integration/croixcap-v1
 - Jamais de commit direct sur une branche protégée.
 - Un seul sujet par PR (un ticket = une PR).
 
-## 5. Preuves et enregistrements
+## 5. Modèles par rôle (décidé par A/B sur le ticket #4, 2026-12-05)
+
+| Rôle | Modèle | Pourquoi |
+|---|---|---|
+| Orchestrateur (session principale) | `mistral-large-4-0` | 1M ctx, jugement, natif Vibe |
+| Implémenteur / Testeur | `mistral-large-4-0` | A/B vs GLM-5.3 sur ticket #4 : ML4 gagne (réutilisation des constantes, test du seuil pompe ≥ 8/10, +1 test métier) ; GLM-5.3 = alternative documentée, moins chère |
+| Relecteur (code-review / ponytail-review) | `mistral-large-4-0` | lit toute la diff en contexte |
+| Explorateur / recherche / brouillons | `zai-glm-5-3-flash` | ~9× moins cher, 1M ctx, suffisant en lecture seule |
+
+Implémentation : profils subagents dans `.vibe/agents/*.toml` (`active_model` épinglé par rôle), spawnés par `config_name`.
+
+## 6. Preuves et enregistrements
 
 - Résultats de tests, revues outillées et revue humaine : commentaires PR + ticket.
 - Décisions d'architecture/process : ADR dans `docs/adr/`.
 - Recherche : rapports Markdown dans `docs/` (ex. état de l'art UX).
+- Choix de modèles : cette section + résultat du A/B.
