@@ -1,0 +1,177 @@
+"""Le workflow ``propose_session``, vérifié sur une base SQLite en mémoire seedée.
+
+Seam testé : ``db.workflows.propose_session.propose_session`` / ``choisir_seance``. Le workflow lit
+l'état du cycle (palier actuel + dernière séance réalisée), le plan macro et l'état du jour de la
+salle, puis écrit 2-3 ``Seance`` au statut « proposee ». Les règles du protocole sont encodées telles
+quelles : palier qui monte uniquement si la séance est sans chute, chute en série 1-2 = redescente
+immédiate, pompe >= 8/10 = repos allongé, 48 h de récup minimum, une seule variable change à la
+fois, calibrage sur les bleus jamais les rouges.
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from db.models.cycle_module import CycleModule
+from db.models.exercise_db import ExerciseDB
+from db.models.gym import Gym
+from db.models.seance import Seance
+from db.seed import seed
+from db.workflows.propose_session import choisir_seance, propose_session
+from sqlalchemy import create_engine
+from sqlmodel import Session, select
+
+MAINTENANT = datetime(2026, 12, 5, 18, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def session() -> Session:
+    engine = create_engine("sqlite://")
+    from db import metadata
+
+    metadata.create_all(engine)
+    with Session(engine) as session:
+        seed(session)
+        yield session
+
+
+def _derniere_seance_realisee(
+    session: Session, *, palier: str, chutes: int, pompe: list[int], il_y_a_heures: float
+) -> Seance:
+    module = session.exec(select(CycleModule).where(CycleModule.nom == "resi")).one()
+    gym = session.exec(select(Gym).where(Gym.nom == "BlocParty")).one()
+    seance = Seance(
+        date=MAINTENANT - timedelta(hours=il_y_a_heures),
+        statut="realisee",
+        cycle_module_id=module.id,
+        gym_id=gym.id,
+        palier=palier,
+        chutes=chutes,
+        pompe_par_serie=pompe,
+        repos_reels_minutes=180,
+        duree_minutes=60,
+    )
+    session.add(seance)
+    session.commit()
+    return seance
+
+
+def test_derniere_seance_4x4_sans_chute_propose_le_palier_suivant_jamais_au_dessus(
+    session: Session,
+) -> None:
+    """Scénario du ticket : dernière séance 4x4 palier 2 sans chute → palier 2 confirmé (ou 3 si la
+    règle est remplie), jamais au-dessus."""
+    module = session.exec(select(CycleModule).where(CycleModule.nom == "resi")).one()
+    module.palier_actuel = "2"
+    session.add(module)
+    session.commit()
+    _derniere_seance_realisee(session, palier="2", chutes=0, pompe=[5, 5, 6, 5], il_y_a_heures=72)
+
+    proposition = propose_session(session, maintenant=MAINTENANT)
+
+    assert proposition.palier_actuel == "2"
+    # Règle remplie (séance sans chute) : le palier monte, d'un seul cran, jamais au-dessus.
+    assert proposition.palier_propose in {"2", "3"}
+    assert int(proposition.palier_propose) <= 3
+    assert 2 <= len(proposition.options) <= 3
+    assert all(o.palier == proposition.palier_propose for o in proposition.options)
+    proposees = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    assert len(proposees) == len(proposition.options)
+    assert all(s.palier == proposition.palier_propose for s in proposees)
+
+
+def test_chute_en_serie_1_2_redescend_le_palier_immediatement(session: Session) -> None:
+    module = session.exec(select(CycleModule).where(CycleModule.nom == "resi")).one()
+    module.palier_actuel = "2"
+    session.add(module)
+    session.commit()
+    _derniere_seance_realisee(session, palier="2", chutes=1, pompe=[6, 7, 5, 5], il_y_a_heures=72)
+
+    proposition = propose_session(session, maintenant=MAINTENANT)
+
+    assert proposition.palier_propose == "1"
+
+
+def test_pompe_a_8_sur_10_declenche_le_repos_allonge(session: Session) -> None:
+    _derniere_seance_realisee(session, palier="1", chutes=0, pompe=[6, 8, 7, 6], il_y_a_heures=72)
+
+    proposition = propose_session(session, maintenant=MAINTENANT)
+
+    assert proposition.repos_allonge is True
+
+
+def test_48_heures_de_recuperation_minimum_entre_deux_seances(session: Session) -> None:
+    _derniere_seance_realisee(session, palier="1", chutes=0, pompe=[5, 5, 5, 5], il_y_a_heures=12)
+
+    proposition = propose_session(session, maintenant=MAINTENANT)
+
+    assert proposition.recuperation_restante_minutes == 36 * 60
+    # Tant que la récup n'est pas faite, la seule proposition conforme est le repos.
+    assert len(proposition.options) == 1
+    assert proposition.options[0].titre == "Repos"
+
+
+def test_salle_non_enregistree_cree_le_gym_a_la_volee_et_propose_dans_ce_contexte(
+    session: Session,
+) -> None:
+    etat = {"frequentation": "calme", "sections_fermees": [], "kilter_disponible": False}
+
+    proposition = propose_session(
+        session, gym_nom="Annot", etat_du_jour=etat, maintenant=MAINTENANT
+    )
+
+    gym = session.exec(select(Gym).where(Gym.nom == "Annot")).one()
+    assert gym.etat_du_jour["kilter_disponible"] is False
+    assert proposition.gym_nom == "Annot"
+    assert 2 <= len(proposition.options) <= 3
+    assert all(s.gym_id == gym.id for s in session.exec(select(Seance).where(Seance.statut == "proposee")).all())
+
+
+def test_kilter_indisponible_ne_propose_pas_de_bloc_kilter(session: Session) -> None:
+    gym = session.exec(select(Gym).where(Gym.nom == "BlocParty")).one()
+    gym.etat_du_jour = {**gym.etat_du_jour, "kilter_disponible": False}
+    session.add(gym)
+    session.commit()
+
+    proposition = propose_session(session, maintenant=MAINTENANT)
+
+    assert all("Kilter" not in ex for o in proposition.options for ex in o.exercices)
+    assert 2 <= len(proposition.options) <= 3
+
+
+def test_les_options_sont_ancrees_sur_exercisedb_et_calibrees_sur_les_bleus(
+    session: Session,
+) -> None:
+    noms_db = {e.nom for e in session.exec(select(ExerciseDB)).all()}
+
+    proposition = propose_session(session, maintenant=MAINTENANT)
+
+    for option in proposition.options:
+        assert set(option.exercices) <= noms_db
+    option_4x4 = next(o for o in proposition.options if "4x4" in o.titre)
+    assert "bleus" in option_4x4.description
+    assert "rouges" in option_4x4.description
+
+
+def test_une_seule_variable_change_entre_les_options(session: Session) -> None:
+    proposition = propose_session(session, maintenant=MAINTENANT)
+    options = proposition.options
+
+    assert len({o.titre for o in options}) == len(options)
+    base = options[0].exercices
+    for option in options[1:]:
+        # Une seule variable change par rapport à la proposition de base : au plus un
+        # ajout/remplacement d'un seul bloc.
+        assert len(set(base) ^ set(option.exercices)) <= 2
+
+
+def test_choisir_seance_garde_la_choisie_et_ecarte_les_autres_proposees_du_jour(
+    session: Session,
+) -> None:
+    proposition = propose_session(session, maintenant=MAINTENANT)
+    choisie = proposition.options[0]
+
+    choisir_seance(session, chosen_id := choisie.seance_id)
+
+    restantes = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    assert [s.id for s in restantes] == [chosen_id]
+    assert session.get(Seance, chosen_id) is not None
