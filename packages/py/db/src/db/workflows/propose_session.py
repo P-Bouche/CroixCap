@@ -54,7 +54,19 @@ class PropositionSeance:
     palier_propose: str
     recuperation_restante_minutes: int
     repos_allonge: bool
+    blocages_suggeres: list[str]
     options: list[OptionSeance]
+
+
+def blocages_suggeres(gym: Gym) -> list[str]:
+    """Chips de blocage contextuelles à la salle du jour : le Kilter n'est proposé que si la salle
+    en est équipée (équipement déclaré dans ``Gym``), la météo plutôt en falaise (extérieur)."""
+    suggérés = ["foule", "section_fermee", "fatigue"]
+    if gym.etat_du_jour.get("kilter_disponible"):
+        suggérés.append("kilter_indisponible")
+    if gym.etat_du_jour.get("exterieur"):
+        suggérés.append("meteo")
+    return suggérés
 
 
 def _module_actif(session: Session, maintenant: datetime) -> CycleModule:
@@ -224,6 +236,7 @@ def propose_session(
         palier_propose=palier,
         recuperation_restante_minutes=recuperation,
         repos_allonge=repos_allonge,
+        blocages_suggeres=blocages_suggeres(gym),
         options=options,
     )
 

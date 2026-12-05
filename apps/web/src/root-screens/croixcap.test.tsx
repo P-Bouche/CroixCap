@@ -11,6 +11,7 @@ const PROPOSITION = {
   palier_propose: "3",
   recuperation_restante_minutes: 0,
   repos_allonge: false,
+  blocages_suggeres: ["foule", "section_fermee", "fatigue", "kilter_indisponible"],
   options: [
     {
       titre: "4x4 — palier 3",
@@ -42,6 +43,28 @@ interface Appel {
   init?: RequestInit;
 }
 
+const PROPOSITION_ADAPTATION = {
+  seance_id: 1,
+  gym_nom: "BlocParty",
+  blocage: "kilter_indisponible",
+  blocages_suggeres: ["foule", "section_fermee", "fatigue", "kilter_indisponible"],
+  adaptations: [
+    {
+      titre: "Bloc Kilter → Lecture de voie",
+      description:
+        "Le Kilter est indisponible : le bloc est remplacé par « Lecture de voie », même domaine (Technique), sans équipement requis.",
+      variable: "bloc Kilter remplacé par « Lecture de voie »",
+      exercices: ["Échauffement technique", "4x4", "Lecture de voie", "Descente + étirements"],
+    },
+    {
+      titre: "Séance sans Kilter",
+      description: "Le Kilter est indisponible : le bloc Kilter est retiré.",
+      variable: "bloc Kilter retiré",
+      exercices: ["Échauffement technique", "4x4", "Descente + étirements"],
+    },
+  ],
+};
+
 let appels: Appel[];
 const vraiFetch = globalThis.fetch;
 
@@ -61,6 +84,15 @@ beforeEach(() => {
   appels = [];
   globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
     appels.push({ url: String(url), init });
+    const chemin = String(url);
+    if (chemin.endsWith("/api/v1/seance/adapter")) return reponse(PROPOSITION_ADAPTATION);
+    if (chemin.endsWith("/api/v1/seance/adaptation/choisir")) {
+      return reponse({
+        seance_id: 1,
+        adaptation_choisie: "Bloc Kilter → Lecture de voie",
+        blocages: ["kilter_indisponible"],
+      });
+    }
     return reponse(PROPOSITION);
   }) as unknown as typeof fetch;
 });
@@ -122,6 +154,64 @@ describe("home glanceable", () => {
       const body = JSON.parse(String(appel?.init?.body));
       expect(body.gym_nom).toBe("Annot");
       expect(body.etat_du_jour.kilter_disponible).toBe(false);
+    });
+  });
+});
+
+describe("adaptation d’un blocage, contextuelle à la salle", () => {
+  test("les chips proposées sont celles de la salle du jour (Kilter indisponible, pas Météo)", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(screen.getByText("Quelque chose bloque"));
+
+    expect(await screen.findByText("Kilter indisponible")).toBeTruthy();
+    expect(screen.getByText("Salle pleine")).toBeTruthy();
+    expect(screen.queryByText("Météo")).toBeNull();
+  });
+
+  test("déclarer un blocage via une chip propose les adaptations, puis le choix est enregistré", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(screen.getByText("Quelque chose bloque"));
+    fireEvent.click(await screen.findByText("Kilter indisponible"));
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/adapter"));
+      expect(appel).toBeTruthy();
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({
+        seance_id: 1,
+        blocage: "kilter_indisponible",
+      });
+    });
+
+    fireEvent.click(
+      await screen.findByText("Bloc Kilter → Lecture de voie", { selector: "button" })
+    );
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/adaptation/choisir"));
+      expect(appel).toBeTruthy();
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({ seance_id: 1, index: 0 });
+    });
+    expect(await screen.findByText(/— choisie/u)).toBeTruthy();
+  });
+
+  test("déclaration en texte libre dans le chat", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(screen.getByText("Quelque chose bloque"));
+    fireEvent.change(screen.getByLabelText(/Ou en texte libre/u), {
+      target: { value: "Le kilter est en panne" },
+    });
+    fireEvent.click(screen.getByText("Déclarer"));
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/adapter"));
+      expect(appel).toBeTruthy();
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({
+        seance_id: 1,
+        texte_libre: "Le kilter est en panne",
+      });
     });
   });
 });
