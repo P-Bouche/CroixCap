@@ -2,8 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { RootScreens, RootTexts, StarterScreenProps } from "../root-screens";
-import type { ContexteSalle } from "../seance-du-jour";
-import { choisirSeance, fetchSeanceDuJour } from "../seance-du-jour";
+import type { ContexteSalle, PropositionAdaptation } from "../seance-du-jour";
+import {
+  choisirAdaptation,
+  choisirSeance,
+  fetchAdaptations,
+  fetchSeanceDuJour,
+} from "../seance-du-jour";
 
 /**
  * La contribution CroixCap des écrans racine : l'app est en français (`lang="fr"`) et sa page
@@ -39,6 +44,15 @@ const formatDuree = (minutes: number): string => {
   return `${minutes} min`;
 };
 
+/** Chips de blocage canoniques, affichées en français (contextuelles à la salle du jour). */
+const ETIQUETTES_BLOCAGE: Record<string, string> = {
+  kilter_indisponible: "Kilter indisponible",
+  foule: "Salle pleine",
+  section_fermee: "Section fermée",
+  fatigue: "Fatigue",
+  meteo: "Météo",
+};
+
 // Cibles tactiles ≥ 44 pt, contraste ≥ 4.5:1 (texte clair sur fond sombre, dark mode par défaut).
 const bouton =
   "min-h-[44px] min-w-[44px] rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-neutral-950";
@@ -57,6 +71,30 @@ export const Home = () => {
   const [nomSalle, setNomSalle] = useState("");
   const [kilterDispo, setKilterDispo] = useState(true);
   const [frequentation, setFrequentation] = useState("calme");
+  const [blocageOuvert, setBlocageOuvert] = useState(false);
+  const [texteBlocage, setTexteBlocage] = useState("");
+  const [propositionBlocage, setPropositionBlocage] =
+    useState<PropositionAdaptation | null>(null);
+  const [adaptationChoisie, setAdaptationChoisie] = useState("");
+
+  const declarerBlocage = async (blocage?: string, texteLibre?: string) => {
+    const seanceId = choix ?? data?.options[0]?.seance_id;
+    if (!seanceId) return;
+    const proposition = await fetchAdaptations({
+      seance_id: seanceId,
+      blocage,
+      texte_libre: texteLibre,
+    });
+    setPropositionBlocage(proposition);
+    setAdaptationChoisie("");
+  };
+
+  const choisirAdaptationChoix = async (index: number) => {
+    const seanceId = propositionBlocage?.seance_id;
+    if (!seanceId) return;
+    const res = await choisirAdaptation(seanceId, index);
+    setAdaptationChoisie(res.adaptation_choisie);
+  };
 
   const choisir = async (seanceId: number) => {
     await choisirSeance(seanceId);
@@ -199,6 +237,69 @@ export const Home = () => {
                 Proposer dans cette salle
               </button>
             </fieldset>
+            <button
+              type="button"
+              className={boutonSecondaire}
+              aria-expanded={blocageOuvert}
+              onClick={() => setBlocageOuvert((v) => !v)}
+            >
+              Quelque chose bloque
+            </button>
+            {blocageOuvert && (
+              <fieldset className="flex flex-col gap-2 rounded-xl border border-neutral-800 p-3">
+                <legend className="px-1 text-sm font-semibold">
+                  Déclarer un blocage
+                </legend>
+                <div className="flex flex-wrap gap-2">
+                  {data?.blocages_suggeres.map((blocage) => (
+                    <button
+                      key={blocage}
+                      type="button"
+                      className={boutonSecondaire}
+                      onClick={() => declarerBlocage(blocage)}
+                    >
+                      {ETIQUETTES_BLOCAGE[blocage] ?? blocage}
+                    </button>
+                  ))}
+                </div>
+                <label className="flex flex-col gap-1 text-sm">
+                  Ou en texte libre
+                  <input
+                    className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+                    value={texteBlocage}
+                    onChange={(e) => setTexteBlocage(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className={bouton}
+                  disabled={texteBlocage.trim() === ""}
+                  onClick={() => declarerBlocage(undefined, texteBlocage)}
+                >
+                  Déclarer
+                </button>
+                {propositionBlocage && (
+                  <ul className="flex flex-col gap-2" aria-label="Adaptations proposées">
+                    {propositionBlocage.adaptations.map((adaptation, index) => (
+                      <li key={adaptation.titre}>
+                        <button
+                          type="button"
+                          className={boutonSecondaire}
+                          aria-pressed={adaptationChoisie === adaptation.titre}
+                          onClick={() => choisirAdaptationChoix(index)}
+                        >
+                          {adaptation.titre}
+                          {adaptationChoisie === adaptation.titre ? " — choisie" : ""}
+                        </button>
+                        <p className="mt-1 text-sm text-neutral-400">
+                          {adaptation.description}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </fieldset>
+            )}
             <button
               type="button"
               className={boutonSecondaire}
