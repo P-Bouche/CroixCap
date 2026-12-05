@@ -1,0 +1,129 @@
+"""Les accessors du carnet de croix (``db.accessors.ticklist``), vérifiés sans Postgres.
+
+Seams testés : ``nouvelle_entree`` (la distinction croix / flash du glossaire, rejetée sinon),
+``ajouter`` et ``lister`` (persistance et ordre antéchronologique), sur une base SQLite en
+mémoire enveloppée dans un adaptateur async minimal — les accessors prennent une
+``AsyncSession`` en production, ici une ``Session`` synchrone fait l'affaire.
+"""
+
+from datetime import date
+
+import pytest
+from db import metadata
+from db.accessors.ticklist import ajouter, lister, nouvelle_entree
+from db.models.ticklist import Ticklist
+from sqlalchemy import create_engine
+from sqlmodel import Session
+
+
+class SessionAsync:
+    """Enveloppe async minimale d'une ``Session`` synchrone, pour les tests hors Postgres."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, objet: object) -> None:
+        self._session.add(objet)
+
+    async def commit(self) -> None:
+        self._session.commit()
+
+    async def refresh(self, objet: Ticklist) -> None:
+        self._session.refresh(objet)
+
+    async def exec(self, statement):  # type: ignore[no-untyped-def]
+        return self._session.exec(statement)
+
+
+@pytest.fixture
+def session() -> SessionAsync:
+    engine = create_engine("sqlite://")
+    metadata.create_all(engine)
+    with Session(engine) as session:
+        yield SessionAsync(session)
+
+
+def test_nouvelle_entree_accepte_une_croix() -> None:
+    entree = nouvelle_entree(
+        voie="La Bleu",
+        lieu="BlocParty",
+        date=date(2026, 12, 7),
+        realisation="croix",
+        note="après 3 essais",
+    )
+    assert entree.realisation == "croix"
+    assert entree.voie == "La Bleu"
+    assert entree.lieu == "BlocParty"
+    assert entree.date == date(2026, 12, 7)
+    assert entree.note == "après 3 essais"
+
+
+def test_nouvelle_entree_accepte_un_flash() -> None:
+    entree = nouvelle_entree(
+        voie="La Verte", lieu="Annot", date=date(2026, 12, 6), realisation="flash"
+    )
+    assert entree.realisation == "flash"
+    assert entree.note == ""
+
+
+@pytest.mark.parametrize("realisation", ["redpoint", "envoi", "à vue", "", "CROIX"])
+def test_nouvelle_entree_rejette_toute_autre_realisation(realisation: str) -> None:
+    with pytest.raises(ValueError, match="croix | flash"):
+        nouvelle_entree(
+            voie="La Rouge",
+            lieu="BlocParty",
+            date=date(2026, 12, 7),
+            realisation=realisation,
+        )
+
+
+def test_ajouter_persiste_entree_avec_un_id(session: SessionAsync) -> None:
+    import asyncio
+
+    entree = nouvelle_entree(
+        voie="La Bleu", lieu="BlocParty", date=date(2026, 12, 7), realisation="croix"
+    )
+    persistee = asyncio.run(ajouter(session, entree))
+    assert persistee.id is not None
+
+
+def test_lister_renvoie_les_entrees_les_plus_recentes_dabord(
+    session: SessionAsync,
+) -> None:
+    import asyncio
+
+    async def scenario() -> list[Ticklist]:
+        await ajouter(
+            session,
+            nouvelle_entree(
+                voie="Ancienne",
+                lieu="BlocParty",
+                date=date(2026, 11, 1),
+                realisation="flash",
+            ),
+        )
+        await ajouter(
+            session,
+            nouvelle_entree(
+                voie="Recente",
+                lieu="Annot",
+                date=date(2026, 12, 7),
+                realisation="croix",
+                note=" dure ",
+            ),
+        )
+        await ajouter(
+            session,
+            nouvelle_entree(
+                voie="Milieu",
+                lieu="BlocParty",
+                date=date(2026, 12, 1),
+                realisation="croix",
+            ),
+        )
+        return await lister(session)
+
+    entrees = asyncio.run(scenario())
+    assert [e.voie for e in entrees] == ["Recente", "Milieu", "Ancienne"]
+    assert entrees[0].realisation == "croix"
+    assert entrees[2].realisation == "flash"
