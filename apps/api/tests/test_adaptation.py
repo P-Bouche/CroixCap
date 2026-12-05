@@ -7,7 +7,6 @@ le workflow derrière est testé en détail dans ``packages/py/db/tests/test_ada
 
 import pytest
 from api.main import create_app
-from api.routers.api.v1 import _caller_token_requis
 from api.routers.api.v1.seance import session_db
 from db import metadata
 from db.models.seance import Seance
@@ -37,7 +36,6 @@ def client(session: Session) -> TestClient:
     telemetry_env.telemetry_enabled = False
     app = create_app(hooks=FastAPIHooks.empty())
     app.dependency_overrides[session_db] = lambda: session
-    app.dependency_overrides[_caller_token_requis] = lambda: None
     return TestClient(app)
 
 
