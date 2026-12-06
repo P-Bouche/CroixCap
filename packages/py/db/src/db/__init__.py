@@ -7,6 +7,7 @@ complete for Alembic autogenerate.
 """
 
 from .engine import dispose_engine, get_engine, get_session_maker, ping, readiness_ping
+from .migrate import schema_at_head, upgrade_heads
 from .models import SQLModel
 
 metadata = SQLModel.metadata
@@ -19,4 +20,6 @@ __all__ = [
     "metadata",
     "ping",
     "readiness_ping",
+    "schema_at_head",
+    "upgrade_heads",
 ]
