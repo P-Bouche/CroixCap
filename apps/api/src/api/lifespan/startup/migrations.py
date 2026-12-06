@@ -25,5 +25,14 @@ async def startup(_app: FastAPI) -> None:
             )
     else:
         # Blocks while Alembic runs; off the event loop so startup stays responsive.
-        await asyncio.to_thread(upgrade_heads)
+        try:
+            await asyncio.to_thread(upgrade_heads)
+        except Exception:
+            # Startup still fails (serving without the schema would 500, bug #20), but with the
+            # remediation instead of a raw driver traceback.
+            logger.exception(
+                "could not apply the migrations in dev; check that Postgres is running and "
+                "DATABASE_URL points at it, then retry (or run `nx run db:migrate`)"
+            )
+            raise
         logger.info("database schema migrated to head")

@@ -66,6 +66,23 @@ def test_en_dev_le_demarrage_migre_la_base_et_ticklist_repond_200_liste_vide(
         session.close()
 
 
+def test_en_dev_une_base_injoignable_fait_echouer_le_demarrage_avec_un_message_clair(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Bug #20, critère « échoue proprement avec un message clair » : en dev sans Postgres,
+    # le démarrage doit échouer (pas de 500 sur les endpoints) mais en disant quoi faire.
+    monkeypatch.delenv("DEPLOYMENT_NAME", raising=False)
+
+    def _db_down() -> None:
+        raise ConnectionRefusedError(111, "Connect call failed ('127.0.0.1', 5432)")
+
+    monkeypatch.setattr(startup_migrations, "upgrade_heads", _db_down)
+    with caplog.at_level(logging.ERROR), pytest.raises(ConnectionRefusedError):
+        asyncio.run(startup_migrations.startup(FastAPI()))
+    assert "DATABASE_URL" in caplog.text and "db:migrate" in caplog.text
+
+
 def test_en_prod_simule_une_base_pas_a_jour_ne_migre_pas_et_logue_la_remediation(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
