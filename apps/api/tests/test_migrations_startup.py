@@ -40,6 +40,14 @@ def _app_sqlite(hooks: FastAPIHooks) -> tuple[FastAPI, Session]:
     return app, session
 
 
+def test_la_decouverte_de_hooks_cable_le_hook_migrations_et_la_sonde_readiness() -> None:
+    # Bug #20, critère "jamais de 500" : le fix repose sur l'auto-découverte par FastAPIHooks.discover()
+    # (api/main.py) — ce test épingle ce câblage pour que le fix ne soit pas inerte.
+    discovered = FastAPIHooks.discover()
+    assert "migrations" in [name for name, _ in discovered.startup_hooks]
+    assert "migrations" in [name for name, _ in discovered.readiness_checks]
+
+
 def test_en_dev_le_demarrage_migre_la_base_et_ticklist_repond_200_liste_vide(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

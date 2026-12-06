@@ -39,7 +39,8 @@ async def schema_at_head() -> bool:
     Never raises: an unreachable database or a missing ``alembic_version`` table (a database the
     migrations never ran on) both mean not at head, which fails readiness rather than the probe.
     """
-    heads = set(ScriptDirectory.from_config(alembic_config()).get_heads())
+    scripts = ScriptDirectory.from_config(alembic_config())
+    heads = set(scripts.get_heads())
     engine = create_async_engine(env.async_database_url, poolclass=pool.NullPool)
     try:
         async with engine.connect() as connection:
