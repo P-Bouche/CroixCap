@@ -33,6 +33,11 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Checkout the head BRANCH, not refs/pull/N/merge: the merge ref is recreated lazily on
+          # every push and its fetch fails right after ("couldn't find remote ref"). A branch ref
+          # is always shallow-fetchable (the repo is sha256, so no full fetch).
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
 
       - name: Install toolchain and dependencies
         run: bash tools/install.sh
