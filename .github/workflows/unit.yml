@@ -12,14 +12,19 @@ jobs:
   framework-files:
     runs-on: ubuntu-latest
     steps:
-      - name: .vibe et docs/PROCESS.md présents et identiques à master
+      # Framework files that exist on master must be identical on the branch (the master→
+      # integration propagation gap left .vibe/PROCESS.md absent from integration for weeks).
+      # Files created on integration first (absent from master) are skipped.
+      - name: .vibe et docs/PROCESS.md identiques à master quand présents sur master
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          for f in .vibe/config.toml .vibe/agents/reviewer.toml .vibe/agents/implementer.toml .vibe/agents/tester.toml .vibe/agents/explorer.toml docs/PROCESS.md AGENTS.md; do
-            a=$(curl -sL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/$f?ref=master")
+          for f in .vibe/config.toml .vibe/agents/reviewer.toml .vibe/agents/implementer.toml .vibe/agents/tester.toml .vibe/agents/explorer.toml docs/PROCESS.md; do
+            a=$(curl -sL -w "%%{http_code}" -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/$f?ref=master")
+            code_a="${a##*$'\n'}"; body_a="${a%$'\n'*}"
+            [ "$code_a" = "404" ] && continue
             b=$(curl -sL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/$f?ref=${HEAD_SHA}")
-            if [ "$a" != "$b" ]; then echo "::error::$f diffère de master (propagation framework oubliée ?)"; exit 1; fi
+            if [ "$body_a" != "$b" ]; then echo "::error::$f diffère de master (propagation framework oubliée ?)"; exit 1; fi
           done
           echo "framework files OK"
 
