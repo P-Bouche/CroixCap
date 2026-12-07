@@ -9,7 +9,7 @@ enregistre le choix de Paul.
 from collections.abc import Iterator
 from typing import Annotated, Any
 
-from db import get_engine
+from db import get_sync_engine
 from db.models.gym import Gym
 from db.workflows.propose_session import choisir_seance, propose_session
 from fastapi import APIRouter, Depends
@@ -21,7 +21,7 @@ router = APIRouter()
 
 def session_db() -> Iterator[Session]:
     """Une session synchrone sur le moteur du package ``db`` (le workflow lit/écrit en synchrone)."""
-    with Session(get_engine().sync_engine) as session:
+    with Session(get_sync_engine()) as session:
         yield session
 
 
