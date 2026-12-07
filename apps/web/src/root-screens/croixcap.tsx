@@ -226,7 +226,7 @@ export const Home = () => {
       </section>
 
       <button type="button" className={bouton} onClick={() => setChatOuvert(true)}>
-        Discuter / choisir
+        Choisir
       </button>
 
       {chatOuvert && (
@@ -234,7 +234,8 @@ export const Home = () => {
           role="dialog"
           aria-modal="false"
           aria-label="Chat"
-          className="fixed inset-x-0 bottom-0 z-10 rounded-t-2xl border border-neutral-800 bg-neutral-900 p-4"
+          // Mobile : bottom-sheet ; desktop (md+) : panneau latéral fixe à droite (ADR 0002).
+          className="fixed inset-x-0 bottom-0 z-10 rounded-t-2xl border border-neutral-800 bg-neutral-900 p-4 md:inset-x-auto md:inset-y-0 md:right-0 md:h-full md:w-96 md:rounded-l-2xl md:rounded-tr-none"
         >
           <div className="mx-auto flex max-w-2xl flex-col gap-3">
             <h2 className="text-lg font-semibold">Choisir la séance</h2>

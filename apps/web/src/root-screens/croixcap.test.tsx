@@ -143,7 +143,7 @@ describe("home glanceable", () => {
   test("le chat s’ouvre en bottom-sheet non modale : la home reste visible au-dessus", async () => {
     renderHome();
 
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
 
     const dialog = screen.getByRole("dialog");
     expect(dialog.getAttribute("aria-modal")).toBe("false");
@@ -153,7 +153,7 @@ describe("home glanceable", () => {
 
   test("choisir une option dans le chat appelle POST /api/v1/seance/choisir", async () => {
     renderHome();
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
     fireEvent.click(await screen.findByText("4x4 — palier 3", { selector: "button" }));
 
     await waitFor(() => {
@@ -177,7 +177,7 @@ describe("home glanceable", () => {
 
   test("proposer dans une autre salle passe par POST /proposer (nom + état du jour)", async () => {
     renderHome();
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
     fireEvent.change(screen.getByLabelText(/Nom de la salle/u), {
       target: { value: "Annot" },
     });
@@ -196,7 +196,7 @@ describe("home glanceable", () => {
 
   test("après le choix, le badge « — choisie » survit au refetch", async () => {
     renderHome();
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
     fireEvent.click(await screen.findByText("4x4 — palier 3", { selector: "button" }));
 
     expect(await screen.findByText(/— choisie/u)).toBeTruthy();
@@ -205,6 +205,28 @@ describe("home glanceable", () => {
       expect(appels.filter((a) => a.url.endsWith("/api/v1/seance/du-jour")).length).toBe(2);
     });
     expect(screen.getByText(/— choisie/u)).toBeTruthy();
+  });
+
+  test("le bouton d’ouverture s’appelle « Choisir » (ADR 0002 : ce n’est pas un chat)", async () => {
+    renderHome();
+
+    expect(await screen.findByRole("button", { name: "Choisir" })).toBeTruthy();
+    expect(screen.queryByText(/Discuter/u)).toBeNull();
+  });
+
+  test("le panneau reste un bottom-sheet en mobile et devient un panneau latéral fixe à droite en md+", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Choisir" }));
+
+    const dialog = screen.getByRole("dialog");
+    const classes = dialog.className;
+    // Mobile (base) : bottom-sheet ancré en bas, pleine largeur.
+    expect(classes).toContain("inset-x-0");
+    expect(classes).toContain("bottom-0");
+    // Desktop (md+) : panneau latéral fixe à droite, pleine hauteur.
+    expect(classes).toContain("md:inset-y-0");
+    expect(classes).toContain("md:right-0");
+    expect(classes).toContain("md:inset-x-auto");
   });
 
   test("la home porte un lien vers le carnet de croix (chatbot accessible depuis `/`)", () => {
@@ -217,7 +239,7 @@ describe("home glanceable", () => {
 describe("adaptation d’un blocage, contextuelle à la salle", () => {
   test("les chips proposées sont celles de la salle du jour (Kilter indisponible, pas Météo)", async () => {
     renderHome();
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
     fireEvent.click(screen.getByText("Quelque chose bloque"));
 
     expect(await screen.findByText("Kilter indisponible")).toBeTruthy();
@@ -227,7 +249,7 @@ describe("adaptation d’un blocage, contextuelle à la salle", () => {
 
   test("déclarer un blocage via une chip propose les adaptations, puis le choix est enregistré", async () => {
     renderHome();
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
     fireEvent.click(screen.getByText("Quelque chose bloque"));
     fireEvent.click(await screen.findByText("Kilter indisponible"));
 
@@ -254,7 +276,7 @@ describe("adaptation d’un blocage, contextuelle à la salle", () => {
 
   test("déclaration en texte libre dans le chat", async () => {
     renderHome();
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
     fireEvent.click(screen.getByText("Quelque chose bloque"));
     fireEvent.change(screen.getByLabelText(/Ou en texte libre/u), {
       target: { value: "Le kilter est en panne" },
@@ -273,7 +295,7 @@ describe("adaptation d’un blocage, contextuelle à la salle", () => {
 
   test("un texte libre non reconnu affiche une erreur visible (pas d'échec silencieux)", async () => {
     renderHome();
-    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("Choisir"));
     fireEvent.click(screen.getByText("Quelque chose bloque"));
     fireEvent.change(screen.getByLabelText(/Ou en texte libre/u), {
       target: { value: "ariencompris" },
