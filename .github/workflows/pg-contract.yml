@@ -54,7 +54,7 @@ jobs:
       # Same suites as `bunx nx run db:test-pg-contract` (test_*_pg.py), but with pytest provided
       # explicitly: db.sh uses `uv run --no-sync pytest`, which assumes a dev-synced venv.
       - name: Live-Postgres contract suites (db)
-        run: bash tools/uv.sh run --directory packages/py/db --with pytest --with pytest-asyncio pytest packages/py/db/tests/test_*_pg.py -q
+        run: bash tools/uv.sh run --directory packages/py/db --with pytest --with pytest-asyncio pytest tests/test_*_pg.py -q
 
       - name: API smoke test against real Postgres
         run: |
