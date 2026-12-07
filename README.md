@@ -53,7 +53,12 @@ Application personnelle de suivi et de planification d'entraînement en escalade
 
 > **Note** : en développement, les migrations sont de toute façon appliquées automatiquement au démarrage. `nx run db:migrate` reste obligatoire avant un déploiement en production.
 
-L'application est alors disponible sur l'URL affichée par `mistral dev` (par défaut `http://localhost:8080`).
+L'application est alors disponible sur l'URL affichée par `mistral dev` (par défaut `http://<app>.apps.localhost:8080`, ex. `http://croixcap.apps.localhost:8080` — ne pas utiliser le port du serveur Vite directement, il contourne la gateway d'authentification).
+
+**Notes importantes** :
+
+- La gateway Mistral lit `MISTRAL_API_KEY` dans l'environnement du **shell**, pas dans le `.env` du repo (réservé aux apps). Faire `mistral login` une fois, ou `export MISTRAL_API_KEY=...` avant `mistral dev`, sinon les appels proxyés vers l'API Mistral échouent avec « Could not work out which organisation ».
+- En dev local, le seed n'est pas appliqué automatiquement (seulement via `python -m cli pre-start` sur Mistral Apps) : sur une base neuve, l'appliquer une fois.
 
 ## Vérifier que tout fonctionne
 
