@@ -1,6 +1,7 @@
-# Permissions Vibe pour CroixCap : lecture libre, écriture et shell sur approval,
+# Permissions Vibe pour CroixCap : lecture libre, écriture et shell en ask
+# (auto-approuvés si default_approval_policy = "auto_approve", choix de Paul),
 # commandes read-only en allowlist. Inspiré de home-energy-consumption-simulator.
-default_approval_policy = "ask"
+default_approval_policy = "auto_approve"
 
 [tools.read_file]
 permission = "always"
