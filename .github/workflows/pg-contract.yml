@@ -42,7 +42,13 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/tarball/${HEAD_SHA}" -o /tmp/src.tgz
           tar -xzf /tmp/src.tgz -C "$GITHUB_WORKSPACE" --strip-components=1
 
-      - name: Install toolchain and dependencies
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install dependencies
         run: bash tools/install.sh
 
       - name: Live-Postgres contract suites (db)
