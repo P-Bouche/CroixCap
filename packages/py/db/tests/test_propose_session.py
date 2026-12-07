@@ -270,6 +270,29 @@ def test_salle_couleur_garde_la_regle_bleus_jamais_les_rouges(session: Session) 
     assert "rouges" in option_4x4.description
 
 
+def test_le_badge_choisie_reste_sur_la_bonne_seance_si_etat_du_jour_change(
+    session: Session,
+) -> None:
+    """Régression revue #34 : si ``etat_du_jour`` change entre le POST (proposer) et le GET
+    (du-jour), les options recalculées ne sont plus dans le même ordre/count que les ``Seance``
+    stockées — le badge « choisie » doit rester sur le bon ``seance_id``, jamais sur un autre."""
+    proposition = propose_session(session, maintenant=MAINTENANT)
+    choisie = proposition.options[-1]  # « Volume continu », présent avec ou sans Kilter
+    choisir_seance(session, choisie.seance_id)
+    gym = session.exec(select(Gym).where(Gym.nom == "BlocParty")).one()
+    gym.etat_du_jour = {**gym.etat_du_jour, "kilter_disponible": False}
+    session.add(gym)
+    session.commit()
+
+    relue = seance_du_jour(session, maintenant=MAINTENANT)
+
+    options = {o.seance_id: o for o in relue.options}
+    assert choisie.seance_id in options
+    assert options[choisie.seance_id].statut == "choisie"
+    assert options[choisie.seance_id].titre == choisie.titre
+    assert all(o.statut == "proposee" for o in relue.options if o.seance_id != choisie.seance_id)
+
+
 def test_proposer_dans_une_autre_salle_persiste_la_salle_du_jour_au_refetch(
     session: Session,
 ) -> None:

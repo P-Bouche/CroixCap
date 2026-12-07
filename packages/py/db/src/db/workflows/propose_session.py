@@ -76,8 +76,8 @@ def blocages_suggeres(gym: Gym) -> list[str]:
     return suggérés
 
 
-def _module_actif(session: Session, maintenant: datetime) -> CycleModule:
-    """Le module du plan macro couvrant aujourd'hui, sinon celui du plan le plus récent."""
+def _plan_actif(session: Session, maintenant: datetime) -> PlanMacro | None:
+    """Le plan macro couvrant aujourd'hui, sinon le plus récent."""
     plan = session.exec(
         select(PlanMacro)
         .where(PlanMacro.date_debut <= maintenant.date(), PlanMacro.date_fin >= maintenant.date())
@@ -85,6 +85,12 @@ def _module_actif(session: Session, maintenant: datetime) -> CycleModule:
     ).first()
     if plan is None:
         plan = session.exec(select(PlanMacro).order_by(PlanMacro.date_debut.desc())).first()
+    return plan
+
+
+def _module_actif(session: Session, maintenant: datetime) -> CycleModule:
+    """Le module du plan macro couvrant aujourd'hui, sinon celui du plan le plus récent."""
+    plan = _plan_actif(session, maintenant)
     if plan is not None:
         module = session.exec(
             select(CycleModule).where(CycleModule.plan_macro_id == plan.id).order_by(CycleModule.id)
@@ -258,7 +264,9 @@ def _options_du_jour(
     """Badge d'état du cycle + options déjà écrites en ``Seance`` pour la salle du jour.
 
     Les titres/descriptions ne vivent pas en base : ils sont recalculés à l'identique (les options
-    sont déterministes) et appairés aux ``Seance`` du jour par ordre de création.
+    sont déterministes) et appairés aux ``Seance`` du jour par clé stable (``duree_minutes``), jamais
+    par ordre de création : si l'état du jour a changé entre POST et GET (ou après un choix, qui
+    écarte les autres propositions), le badge « choisie » reste sur la bonne séance.
     """
     derniere = _derniere_seance_realisee(session, module.id)
     recuperation = _recuperation_restante_minutes(derniere, maintenant)
@@ -274,6 +282,7 @@ def _options_du_jour(
         .order_by(Seance.id)
     ).all()
     calcules = _options(session, palier, gym, recuperation)
+    seances_par_duree = {s.duree_minutes: s for s in seances}
     options = [
         OptionSeance(
             titre=titre,
@@ -284,7 +293,10 @@ def _options_du_jour(
             seance_id=seance.id,
             statut=seance.statut,
         )
-        for (titre, description, duree, exercices), seance in zip(calcules, seances)
+        for titre, description, duree, exercices in calcules
+        # Une option recalculée sans Seance du jour (écartée par un choix, ou rendue caduque par un
+        # changement d'état du jour) n'apparaît plus ; jamais de badge sur une mauvaise séance.
+        if (seance := seances_par_duree.get(duree)) is not None
     ]
     return recuperation, repos_allonge, palier, options
 
