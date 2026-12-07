@@ -1,0 +1,201 @@
+"""Le chatbot ancré sur l'état de l'app (ticket #39, ADR 0002), testé avec une base SQLite seedée.
+
+Seams testés : ``construire_snapshot`` (contenu borné : module actif, salle du jour + état, dernières
+séances + CR, blocages ouverts, ExerciseDB par domaine), ``SYSTEM_PROMPT`` (règles du protocole),
+et ``POST /api/v1/chat/message`` avec le LLM simulé — le chat ne décide ni n'écrit jamais : la réponse
+peut contenir une action en attente (transitoire, jamais persistée avant confirmation par tap).
+"""
+
+import json
+from datetime import UTC, datetime
+
+import pytest
+from api.chat import SYSTEM_PROMPT, construire_snapshot, repondre_chat
+from api.main import create_app
+from api.routers.api.v1.chat import session_db as chat_session_db
+from api.routers.api.v1.seance import session_db
+from db import metadata
+from db.models.seance import Seance
+from db.seed import seed
+from fastapi.testclient import TestClient
+from mistralai_capabilities.fastapi.hooks import FastAPIHooks
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, select
+
+MAINTENANT = datetime(2026, 12, 5, 18, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def session() -> Session:
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    metadata.create_all(engine)
+    with Session(engine) as session:
+        seed(session)
+        yield session
+
+
+@pytest.fixture
+def client(session: Session) -> TestClient:
+    from env.telemetry import env as telemetry_env
+
+    telemetry_env.telemetry_enabled = False
+    app = create_app(hooks=FastAPIHooks.empty())
+    app.dependency_overrides[session_db] = lambda: session
+    app.dependency_overrides[chat_session_db] = lambda: session
+    return TestClient(app)
+
+
+def test_le_snapshot_contient_module_actif_salle_du_jour_et_exercices_par_domaine(
+    session: Session,
+) -> None:
+    snapshot = construire_snapshot(session, maintenant=MAINTENANT)
+
+    assert snapshot["module_actif"]["nom"] == "resi"
+    assert snapshot["module_actif"]["palier_actuel"] == "1"
+    assert snapshot["salle_du_jour"]["nom"] == "BlocParty"
+    assert snapshot["salle_du_jour"]["etat_du_jour"]["kilter_disponible"] is True
+    assert snapshot["dernieres_seances"] == []
+    assert snapshot["blocages_ouverts"] == []
+    exercices = snapshot["exercise_db"]
+    assert exercices, "ExerciseDB seedée non vide"
+    assert all("domaine_radar" in ex and "nom" in ex for ex in exercices)
+    # Taille bornée : le LLM ne voit que ce qu'on lui envoie.
+    assert len(exercices) <= 20
+    assert len(snapshot["dernieres_seances"]) <= 5
+
+
+def test_le_snapshot_liste_les_dernieres_seances_realisees_avec_leur_cr(session: Session) -> None:
+    from db.models.cycle_module import CycleModule
+
+    module = session.exec(select(CycleModule)).one()
+    session.add(
+        Seance(
+            date=datetime(2026, 12, 3, 18, 0, tzinfo=UTC),
+            statut="realisee",
+            cycle_module_id=module.id,
+            gym_id=1,
+            palier="1",
+            chutes=2,
+            pompe_par_serie=[6, 7, 8],
+            blocages=["foule"],
+            adaptation_choisie="Volume continu",
+        )
+    )
+    session.commit()
+
+    snapshot = construire_snapshot(session, maintenant=MAINTENANT)
+
+    assert len(snapshot["dernieres_seances"]) == 1
+    derniere = snapshot["dernieres_seances"][0]
+    assert derniere["chutes"] == 2
+    assert derniere["pompe_par_serie"] == [6, 7, 8]
+    assert derniere["blocages"] == ["foule"]
+
+
+def test_le_system_prompt_porte_les_regles_du_protocole_telles_quelles() -> None:
+    assert "48 h" in SYSTEM_PROMPT
+    assert "8/10" in SYSTEM_PROMPT
+    assert "bleus" in SYSTEM_PROMPT and "rouges" in SYSTEM_PROMPT
+    assert "une seule variable" in SYSTEM_PROMPT
+    # Le LLM formule, le workflow décide : aucune écriture directe depuis le chat.
+    assert "JSON" in SYSTEM_PROMPT
+
+
+def test_repondre_chat_renvoie_la_reponse_et_l_action_en_attente_sans_rien_ecrire(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "Tu es au palier 1, aucune séance réalisée : on reste au palier 1.",
+                "action": {"type": "proposer"},
+            },
+            ensure_ascii=False,
+        ),
+    )
+    avant = len(session.exec(select(Seance)).all())
+
+    resultat = repondre_chat(session, "Où j'en suis dans mon cycle ?", maintenant=MAINTENANT)
+
+    assert "palier 1" in resultat.reponse
+    assert resultat.action is not None and resultat.action.type == "proposer"
+    # Aucune écriture : l'action reste en attente de confirmation par tap.
+    assert len(session.exec(select(Seance)).all()) == avant
+
+
+def test_repondre_chat_repli_sur_le_texte_brut_si_le_llm_ne_repond_pas_en_json(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "api.chat._appel_llm", lambda messages: "Réponse libre du LLM, pas de JSON."
+    )
+
+    resultat = repondre_chat(session, "hello", maintenant=MAINTENANT)
+
+    assert resultat.reponse == "Réponse libre du LLM, pas de JSON."
+    assert resultat.action is None
+
+
+def test_repondre_chat_ignore_une_action_de_type_inconnu(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps({"reponse": "ok", "action": {"type": "supprimer_tout"}}),
+    )
+
+    resultat = repondre_chat(session, "hello", maintenant=MAINTENANT)
+
+    assert resultat.reponse == "ok"
+    assert resultat.action is None
+
+
+def test_post_chat_message_avec_le_llm_simule(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {"reponse": "Séance du jour proposée chez BlocParty.", "action": None},
+            ensure_ascii=False,
+        ),
+    )
+
+    res = client.post("/api/v1/chat/message", json={"message": "Quoi de prévu aujourd'hui ?"})
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["reponse"] == "Séance du jour proposée chez BlocParty."
+    assert data["action"] is None
+
+
+def test_post_chat_message_renvoie_l_action_en_attente_transitoire(
+    client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client.post("/api/v1/seance/proposer", json={})
+    seance_id = session.exec(select(Seance)).first().id
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "Je te propose le 4x4, palier 1.",
+                "action": {"type": "choisir", "seance_id": seance_id},
+            },
+            ensure_ascii=False,
+        ),
+    )
+
+    res = client.post("/api/v1/chat/message", json={"message": "choisis pour moi"})
+
+    assert res.status_code == 200
+    assert res.json()["action"] == {"type": "choisir", "seance_id": seance_id, "blocage": None, "texte_libre": None, "gym_nom": None}
+    # L'action en attente n'a rien persisté : la séance est toujours « proposee ».
+    assert session.exec(select(Seance)).first().statut == "proposee"
+
+
+def test_post_chat_message_rejette_un_message_vide(client: TestClient) -> None:
+    res = client.post("/api/v1/chat/message", json={"message": "   "})
+
+    assert res.status_code == 400
