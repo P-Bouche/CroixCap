@@ -2,8 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { CarnetDeCroix } from "../carnet-de-croix";
 
-// The landing claim: `/` redirects here, so the carnet de croix is the home, glanceable.
+// No landing claim: `/` stays on the home (Starter) with its chat bottom-sheet; the carnet is
+// reached from the home's nav link.
 export const Route = createFileRoute("/carnet-de-croix")({
-  staticData: { landing: true },
   component: CarnetDeCroix,
 });

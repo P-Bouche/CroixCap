@@ -124,4 +124,10 @@ describe("home glanceable", () => {
       expect(body.etat_du_jour.kilter_disponible).toBe(false);
     });
   });
+
+  test("la home porte un lien vers le carnet de croix (chatbot accessible depuis `/`)", () => {
+    renderHome();
+    const lien = screen.getByRole("link", { name: "Carnet de croix" });
+    expect(lien.getAttribute("href")).toBe("/carnet-de-croix");
+  });
 });
