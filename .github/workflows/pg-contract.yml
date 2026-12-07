@@ -33,6 +33,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          # refs/pull/N/merge is created lazily and its shallow fetch can fail right after PR
+          # creation; the head SHA is always fetchable.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
 
       - name: Install toolchain and dependencies
         run: bash tools/install.sh
