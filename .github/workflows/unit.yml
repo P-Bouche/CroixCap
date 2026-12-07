@@ -20,11 +20,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           for f in .vibe/config.toml .vibe/agents/reviewer.toml .vibe/agents/implementer.toml .vibe/agents/tester.toml .vibe/agents/explorer.toml docs/PROCESS.md; do
-            a=$(curl -sL -w "%%{http_code}" -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/$f?ref=master")
-            code_a="${a##*$'\n'}"; body_a="${a%$'\n'*}"
+            code_a=$(curl -sL -o /dev/null -w "%{http_code}" -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" "https://api.github.com/repos/${{ github.repository }}/contents/$f?ref=master")
             [ "$code_a" = "404" ] && continue
+            a=$(curl -sL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/$f?ref=master")
             b=$(curl -sL -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" -H "Accept: application/vnd.github.raw" "https://api.github.com/repos/${{ github.repository }}/contents/$f?ref=${HEAD_SHA}")
-            if [ "$body_a" != "$b" ]; then echo "::error::$f diffère de master (propagation framework oubliée ?)"; exit 1; fi
+            if [ "$a" != "$b" ]; then echo "::error::$f diffère de master (propagation framework oubliée ?)"; exit 1; fi
           done
           echo "framework files OK"
 
