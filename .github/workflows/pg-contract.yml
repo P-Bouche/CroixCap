@@ -37,6 +37,8 @@ jobs:
           # refs/pull/N/merge is created lazily and its shallow fetch can fail right after PR
           # creation; the head SHA is always fetchable.
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # A SHA ref needs a full fetch: shallow fetch only resolves branch/tag refs.
+          fetch-depth: 0
 
       - name: Install toolchain and dependencies
         run: bash tools/install.sh
