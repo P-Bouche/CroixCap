@@ -41,7 +41,7 @@ jobs:
         run: cd packages/py/db && bash ../../../tools/uv.sh run --with pytest --with pytest-asyncio pytest tests/ -q -o asyncio_mode=auto --ignore=tests/test_db_engine.py
 
       - name: Unit tests — api
-        run: cd apps/api && bash ../../../tools/uv.sh run --with pytest --with pytest-asyncio pytest tests/ -q --ignore=tests/test_postgres_hooks.py --ignore=tests/test_metrics.py
+        run: cd apps/api && bash ../../tools/uv.sh run --with pytest --with pytest-asyncio pytest tests/ -q --ignore=tests/test_postgres_hooks.py --ignore=tests/test_metrics.py
 
       - name: Unit tests — web
         run: bunx nx run web:test
