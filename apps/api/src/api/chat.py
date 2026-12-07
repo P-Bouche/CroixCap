@@ -1,0 +1,213 @@
+"""Chatbot ancré sur l'état de l'app (ticket #39, ADR 0002).
+
+Le LLM reçoit un **snapshot structuré et borné** de l'état de l'app (module actif, palier
+actuel/proposé, dernières séances + CR, salle du jour + état, blocages ouverts, ExerciseDB classée
+par domaine) + les **règles du protocole en system prompt**. Il ne voit que ce qu'on lui envoie.
+
+v1 stateless côté LLM (pas de mémoire cachée) : chaque message repart du snapshot frais. Le chat ne
+décide ni n'écrit **jamais** : toute décision/écriture passe par les workflows existants
+(``propose_session``, ``adapt_session``, ``choisir_*``) appelés par les endpoints dédiés, avec
+confirmation par tap côté UI. Le LLM formule une réponse + éventuellement UNE action en attente,
+transitoire — jamais persistée ici.
+"""
+
+import json
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlmodel import Session, select
+
+from db.models.exercise_db import ExerciseDB
+from db.models.gym import Gym
+from db.models.seance import Seance
+from db.workflows.propose_session import _module_actif, seance_du_jour
+
+MODELE_CHAT = "mistral-small-latest"
+
+# Bornes du snapshot : le LLM ne voit que ce qu'on lui envoie.
+MAX_SEANCES_SNAPSHOT = 5
+MAX_EXERCICES_SNAPSHOT = 20
+
+SYSTEM_PROMPT = """Tu es le chatbot de CroixCap, ancré sur le snapshot JSON de l'état de l'app (cycle, palier, salle du jour, séances, ExerciseDB).
+
+Règles du protocole d'entraînement, à appliquer telles quelles, jamais réinterprétées :
+- le palier monte d'un cran uniquement si la dernière séance est sans chute ;
+- chute en série 1-2 = redescente immédiate du palier ;
+- pompe >= 8/10 = repos allongé ;
+- 48 h de récup minimum entre deux séances ;
+- une seule variable change à la fois ;
+- calibrage sur les bleus, jamais les rouges.
+
+Tu ne décides rien et tu n'écris rien : toute décision/écriture passe par les workflows existants (proposition, choix, adaptation), déclenchés par l'utilisateur après confirmation. Tu formules une réponse courte en français + éventuellement UNE action en attente de confirmation.
+
+Réponds UNIQUEMENT en JSON valide, sans texte autour :
+{"reponse": "...", "action": null}
+ou
+{"reponse": "...", "action": {"type": "choisir", "seance_id": <id d'une option du snapshot>}}
+ou
+{"reponse": "...", "action": {"type": "blocage", "blocage": "<blocage canonique>"}}
+ou
+{"reponse": "...", "action": {"type": "proposer", "gym_nom": "<salle>"}}
+"""
+
+TYPES_ACTION = ("choisir", "blocage", "proposer")
+
+
+@dataclass(frozen=True)
+class ActionEnAttente:
+    """L'action formulée par le LLM, en attente de confirmation par tap (jamais persistée ici)."""
+
+    type: str
+    seance_id: int | None = None
+    blocage: str | None = None
+    texte_libre: str | None = None
+    gym_nom: str | None = None
+
+
+@dataclass(frozen=True)
+class ReponseChat:
+    reponse: str
+    action: ActionEnAttente | None = None
+
+
+def construire_snapshot(session: Session, maintenant: datetime | None = None) -> dict[str, Any]:
+    """Le snapshot structuré envoyé au LLM : état borné, recalculé à chaque message (v1 stateless)."""
+    maintenant = maintenant or datetime.now(UTC)
+    module = _module_actif(session, maintenant)
+    proposition = seance_du_jour(session, maintenant)
+    seances_du_jour = session.exec(
+        select(Seance)
+        .where(Seance.cycle_module_id == module.id, Seance.statut.in_(["proposee", "choisie"]))
+        .order_by(Seance.id.desc())
+    ).all()
+    dernieres = session.exec(
+        select(Seance)
+        .where(Seance.cycle_module_id == module.id, Seance.statut == "realisee")
+        .order_by(Seance.date.desc())
+        .limit(MAX_SEANCES_SNAPSHOT)
+    ).all()
+    exercices = session.exec(
+        select(ExerciseDB).order_by(ExerciseDB.domaine_radar, ExerciseDB.nom).limit(MAX_EXERCICES_SNAPSHOT)
+    ).all()
+    return {
+        "maintenant": maintenant.isoformat(),
+        "module_actif": {
+            "nom": module.nom,
+            "palier_actuel": module.palier_actuel,
+            "palier_propose": proposition.palier_propose,
+            "regles_progression": module.regles_progression,
+        },
+        "salle_du_jour": {
+            "nom": proposition.gym_nom,
+            "etat_du_jour": next(
+                (
+                    g.etat_du_jour
+                    for g in session.exec(select(Gym).where(Gym.nom == proposition.gym_nom)).all()
+                ),
+                {},
+            ),
+        },
+        "seance_du_jour": {
+            "options": [
+                {
+                    "seance_id": o.seance_id,
+                    "titre": o.titre,
+                    "palier": o.palier,
+                    "duree_minutes": o.duree_minutes,
+                    "exercices": o.exercices,
+                    "statut": o.statut,
+                }
+                for o in proposition.options
+            ],
+            "recuperation_restante_minutes": proposition.recuperation_restante_minutes,
+            "repos_allonge": proposition.repos_allonge,
+            "blocages_suggeres": proposition.blocages_suggeres,
+        },
+        "blocages_ouverts": [
+            {"seance_id": s.id, "blocages": s.blocages, "adaptation_choisie": s.adaptation_choisie}
+            for s in seances_du_jour
+            if s.blocages
+        ],
+        "dernieres_seances": [
+            {
+                "date": s.date.isoformat(),
+                "palier": s.palier,
+                "chutes": s.chutes,
+                "pompe_par_serie": s.pompe_par_serie,
+                "blocages": s.blocages,
+                "adaptation_choisie": s.adaptation_choisie,
+            }
+            for s in dernieres
+        ],
+        "exercise_db": [
+            {
+                "nom": ex.nom,
+                "type": ex.type,
+                "domaine_radar": ex.domaine_radar,
+                "equipement": ex.equipement,
+                "difficulte": ex.difficulte,
+            }
+            for ex in exercices
+        ],
+    }
+
+
+def _appel_llm(messages: list[dict[str, str]]) -> str:
+    """Un appel chat au LLM, isolé ici pour être simulé dans les tests."""
+    from utils.mistral import mistral_client
+
+    reponse = mistral_client().chat.complete(model=MODELE_CHAT, messages=messages)
+    contenu = reponse.choices[0].message.content
+    if isinstance(contenu, str):
+        return contenu
+    return "".join(part.text for part in contenu if getattr(part, "type", None) == "text")
+
+
+def _parser_reponse(brut: str) -> ReponseChat:
+    """Extrait le JSON de la réponse du LLM ; repli sur le texte brut si elle n'est pas en JSON.
+
+    Une action d'un type inconnu est ignorée : seul le workflow décide, jamais le texte du LLM.
+    """
+    candidats = [brut]
+    bloc = re.search(r"```(?:json)?\s*(\{.*\})\s*```", brut, re.DOTALL)
+    if bloc:
+        candidats.insert(0, bloc.group(1))
+    for candidat in candidats:
+        try:
+            data = json.loads(candidat)
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("reponse"), str):
+            continue
+        action_brute = data.get("action")
+        action = None
+        if isinstance(action_brute, dict) and action_brute.get("type") in TYPES_ACTION:
+            action = ActionEnAttente(
+                type=action_brute["type"],
+                seance_id=action_brute.get("seance_id"),
+                blocage=action_brute.get("blocage"),
+                texte_libre=action_brute.get("texte_libre"),
+                gym_nom=action_brute.get("gym_nom"),
+            )
+        return ReponseChat(reponse=data["reponse"], action=action)
+    return ReponseChat(reponse=brut, action=None)
+
+
+def repondre_chat(session: Session, message: str, maintenant: datetime | None = None) -> ReponseChat:
+    """Formule la réponse du chatbot : snapshot frais + règles en system prompt + message de Paul.
+
+    Lecture seule : ne crée ni ne modifie rien en base.
+    """
+    snapshot = construire_snapshot(session, maintenant)
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": json.dumps(
+                {"snapshot": snapshot, "message": message}, ensure_ascii=False
+            ),
+        },
+    ]
+    return _parser_reponse(_appel_llm(messages))

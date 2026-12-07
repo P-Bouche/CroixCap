@@ -119,6 +119,16 @@ beforeEach(() => {
       return reponse({ seance_id: body.seance_id, gym_nom: "BlocParty", palier: "3" });
     }
     if (chemin.endsWith("/api/v1/seance/proposer")) return reponse(PROPOSITION);
+    if (chemin.endsWith("/api/v1/chat/message")) {
+      const body = JSON.parse(String(init?.body));
+      if (body.message === "choisis pour moi") {
+        return reponse({
+          reponse: "Je te propose le 4x4 — palier 3.",
+          action: { type: "choisir", seance_id: 1, blocage: null, texte_libre: null, gym_nom: null },
+        });
+      }
+      return reponse({ reponse: "Réponse du chatbot.", action: null });
+    }
     return reponse(etatDuJour);
   }) as unknown as typeof fetch;
 });
@@ -207,11 +217,11 @@ describe("home glanceable", () => {
     expect(screen.getByText(/— choisie/u)).toBeTruthy();
   });
 
-  test("le bouton d’ouverture s’appelle « Choisir » (ADR 0002 : ce n’est pas un chat)", async () => {
+  test("le menu « Choisir » reste pour les actions à 2 taps, distinct du chatbot « Discuter » (ADR 0002, #39)", async () => {
     renderHome();
 
     expect(await screen.findByRole("button", { name: "Choisir" })).toBeTruthy();
-    expect(screen.queryByText(/Discuter/u)).toBeNull();
+    expect(screen.getByRole("button", { name: "Discuter" })).toBeTruthy();
   });
 
   test("le panneau reste un bottom-sheet en mobile et devient un panneau latéral fixe à droite en md+", async () => {
@@ -303,5 +313,54 @@ describe("adaptation d’un blocage, contextuelle à la salle", () => {
     fireEvent.click(screen.getByText("Déclarer"));
 
     expect(await screen.findByText(/Blocage non reconnu/u)).toBeTruthy();
+  });
+});
+
+describe("chatbot ancré (ticket #39)", () => {
+  test("« Discuter » ouvre le chat, distinct du menu « Choisir » (ADR 0002)", async () => {
+    renderHome();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+
+    expect(screen.getByRole("dialog", { name: "Chat" })).toBeTruthy();
+    expect(screen.getByLabelText("Message")).toBeTruthy();
+  });
+
+  test("envoyer un message appelle POST /api/v1/chat/message et affiche la réponse", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "Où j'en suis ?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    expect(await screen.findByText("Réponse du chatbot.")).toBeTruthy();
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/chat/message"));
+      expect(appel?.init?.method).toBe("POST");
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({ message: "Où j'en suis ?" });
+    });
+  });
+
+  test("une action en attente n'est écrite qu'après confirmation par tap", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "choisis pour moi" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    // L'action est proposée mais PAS encore écrite.
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — choisir/u });
+    expect(appels.find((a) => a.url.endsWith("/api/v1/seance/choisir"))).toBeUndefined();
+
+    fireEvent.click(confirmer);
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/choisir"));
+      expect(appel).toBeTruthy();
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({ seance_id: 1 });
+    });
+    expect(await screen.findByText(/Confirmée — choisir/u)).toBeTruthy();
   });
 });

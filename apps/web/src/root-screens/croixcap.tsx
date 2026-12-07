@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import type { ActionEnAttente } from "../chat";
+import { envoyerMessageChat } from "../chat";
 import type { RootScreens, RootTexts, StarterScreenProps } from "../root-screens";
 import type { ContexteSalle, PropositionAdaptation } from "../seance-du-jour";
 import {
@@ -60,6 +62,14 @@ const bouton =
 const boutonSecondaire =
   "min-h-[44px] min-w-[44px] rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 font-semibold text-neutral-100";
 
+/** Un message du chat : celui de Paul ou la réponse du chatbot (+ action en attente). */
+interface MessageChatUI {
+  role: "moi" | "chat";
+  texte: string;
+  action: ActionEnAttente | null;
+  confirmee?: boolean;
+}
+
 /** La home glanceable de CroixCap : badge d’état du cycle + carte « Séance du jour » + chat. */
 export const Home = () => {
   const queryClient = useQueryClient();
@@ -79,6 +89,56 @@ export const Home = () => {
   const [adaptationChoisie, setAdaptationChoisie] = useState("");
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
+  const [discuterOuvert, setDiscuterOuvert] = useState(false);
+  const [messages, setMessages] = useState<MessageChatUI[]>([]);
+  const [brouillon, setBrouillon] = useState("");
+  const [chatEnCours, setChatEnCours] = useState(false);
+
+  const envoyerMessage = async () => {
+    const message = brouillon.trim();
+    if (!message || chatEnCours) return;
+    setBrouillon("");
+    setChatEnCours(true);
+    setMessages((m) => [...m, { role: "moi", texte: message, action: null }]);
+    try {
+      const res = await envoyerMessageChat(message);
+      setMessages((m) => [...m, { role: "chat", texte: res.reponse, action: res.action }]);
+    } catch (e) {
+      setMessages((m) => [
+        ...m,
+        {
+          role: "chat",
+          texte: e instanceof Error ? e.message : "Le chat a échoué.",
+          action: null,
+        },
+      ]);
+    } finally {
+      setChatEnCours(false);
+    }
+  };
+
+  // Confirmation par tap : seule l'écriture passe par les endpoints de séance existants.
+  const confirmerAction = async (action: ActionEnAttente) => {
+    setChatEnCours(true);
+    setErreur("");
+    try {
+      if (action.type === "choisir" && action.seance_id != null) {
+        await choisir(action.seance_id);
+      } else if (action.type === "blocage") {
+        await declarerBlocage(action.blocage ?? undefined, action.texte_libre ?? undefined);
+      } else if (action.type === "proposer") {
+        await proposerSeance(action.gym_nom ? { gym_nom: action.gym_nom } : {});
+        await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+      }
+      setMessages((m) =>
+        m.map((msg) => (msg.action === action ? { ...msg, confirmee: true } : msg))
+      );
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Échec de la confirmation.");
+    } finally {
+      setChatEnCours(false);
+    }
+  };
 
   const declarerBlocage = async (blocage?: string, texteLibre?: string) => {
     const seanceId = choix ?? data?.options[0]?.seance_id;
@@ -228,9 +288,81 @@ export const Home = () => {
         </ul>
       </section>
 
-      <button type="button" className={bouton} onClick={() => setChatOuvert(true)}>
-        Choisir
-      </button>
+      <div className="flex gap-2">
+        <button type="button" className={bouton} onClick={() => setChatOuvert(true)}>
+          Choisir
+        </button>
+        <button
+          type="button"
+          className={boutonSecondaire}
+          aria-expanded={discuterOuvert}
+          onClick={() => setDiscuterOuvert(true)}
+        >
+          Discuter
+        </button>
+      </div>
+
+      {discuterOuvert && (
+        <div
+          role="dialog"
+          aria-modal="false"
+          aria-label="Chat"
+          className="fixed inset-x-0 bottom-0 z-10 rounded-t-2xl border border-neutral-800 bg-neutral-900 p-4 md:inset-x-auto md:inset-y-0 md:right-0 md:h-full md:w-96 md:rounded-l-2xl md:rounded-tr-none"
+        >
+          <div className="mx-auto flex max-w-2xl flex-col gap-3">
+            <h2 className="text-lg font-semibold">Discuter avec CroixCap</h2>
+            <ul className="flex flex-col gap-2" aria-label="Messages du chat">
+              {messages.map((message, index) => (
+                <li
+                  key={index}
+                  className={
+                    message.role === "moi"
+                      ? "self-end rounded-xl bg-emerald-400 px-3 py-2 text-neutral-950"
+                      : "self-start rounded-xl bg-neutral-950 px-3 py-2 text-neutral-100"
+                  }
+                >
+                  <p className="text-sm">{message.texte}</p>
+                  {message.action && (
+                    <button
+                      type="button"
+                      className={boutonSecondaire + " mt-2"}
+                      disabled={chatEnCours || message.confirmee}
+                      onClick={() => confirmerAction(message.action!)}
+                    >
+                      {message.confirmee
+                        ? `Confirmée — ${message.action.type}`
+                        : `Confirmer — ${message.action.type}`}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <label className="flex flex-col gap-1 text-sm">
+              Message
+              <input
+                className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+                value={brouillon}
+                onChange={(e) => setBrouillon(e.target.value)}
+              />
+            </label>
+            <button
+              type="button"
+              className={bouton}
+              disabled={brouillon.trim() === "" || chatEnCours}
+              onClick={() => void envoyerMessage()}
+            >
+              Envoyer
+            </button>
+            <button
+              type="button"
+              className={boutonSecondaire}
+              onClick={() => setDiscuterOuvert(false)}
+            >
+              Fermer
+            </button>
+          </div>
+        </div>
+      )}
 
       {chatOuvert && (
         <div
