@@ -160,7 +160,6 @@ def seed(session: Session) -> None:
             radar=RADAR_PAUL,
             plus="Bonne motivation, régularité des séances",
             moins="Gestion de la pompe en fin de cycle, peur en tête en falaise",
-            attentes_lundis="Revoir le CR de la semaine et ajuster le palier avec le coach",
         )
     )
     session.add(
