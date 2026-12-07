@@ -204,6 +204,12 @@ export const CarnetDeCroix = () => {
         <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-100">
           Carnet de croix
         </h1>
+        <a
+          href="/"
+          className="min-h-11 rounded-lg border border-zinc-300 px-4 py-2 font-semibold text-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
+        >
+          Accueil
+        </a>
         <button
           type="button"
           onClick={() => setChatOuvert(true)}

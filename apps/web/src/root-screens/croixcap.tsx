@@ -82,6 +82,9 @@ export const Home = () => {
     <main className="mx-auto flex min-h-full max-w-2xl flex-col gap-4 bg-neutral-950 p-4 text-neutral-100">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">CroixCap</h1>
+        <a href="/carnet-de-croix" className={boutonSecondaire}>
+          Carnet de croix
+        </a>
         {data && (
           <p
             aria-label="État du cycle"
