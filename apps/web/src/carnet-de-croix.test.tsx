@@ -118,3 +118,67 @@ describe("CarnetDeCroix", () => {
 
 const appelsPost = (appels: { init?: RequestInit }[]): { init?: RequestInit }[] =>
   appels.filter((a) => a.init?.method === "POST");
+
+describe("CarnetDeCroix — synchro", () => {
+  test("le bouton Synchroniser Oblyk importe puis recharge le carnet et affiche le bilan", async () => {
+    const appels: { url: string; init?: RequestInit }[] = [];
+    spyOn(globalThis, "fetch").mockImplementation(
+      (async (url: RequestInfo | URL, init?: RequestInit) => {
+        appels.push({ url: String(url), init });
+        if (String(url).endsWith("/oblyk/import"))
+          return reponseJson({ importes: 1, ignores: 1 });
+        return reponseJson([ENTREE_FLASH]);
+      }) as typeof fetch
+    );
+
+    render(<CarnetDeCroix />);
+    await screen.findByText("La Verte");
+
+    fireEvent.click(screen.getByRole("button", { name: "Synchroniser Oblyk" }));
+
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toContain("1 importée(s), 1 déjà au carnet");
+    const post = appels.find((a) => a.url.endsWith("/oblyk/import"));
+    expect(post?.init?.method).toBe("POST");
+    // Le carnet est rechargé après l'import.
+    expect(appels.filter((a) => a.url.endsWith("/ticklist")).length).toBe(2);
+  });
+
+  test("le bouton Exporter 8a.nu récupère le CSV et déclenche son téléchargement", async () => {
+    const appels: string[] = [];
+    spyOn(globalThis, "fetch").mockImplementation(
+      (async (url: RequestInfo | URL) => {
+        appels.push(String(url));
+        if (String(url).endsWith("/8anu/export"))
+          return new Response("Date,Route,Crag,Style,Notes\n2026-12-07,La Bleue,BlocParty,RP,", {
+            status: 200,
+            headers: { "content-type": "text/csv" },
+          });
+        return reponseJson([ENTREE_CROIX]);
+      }) as typeof fetch
+    );
+    const clics: string[] = [];
+    const createObjectURL = globalThis.URL.createObjectURL;
+    const revokeObjectURL = globalThis.URL.revokeObjectURL;
+    globalThis.URL.createObjectURL = () => "blob:export-8anu";
+    globalThis.URL.revokeObjectURL = () => {};
+    const clickOriginal = globalThis.HTMLAnchorElement.prototype.click;
+    spyOn(globalThis.HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      clics.push(this.download);
+    });
+
+    render(<CarnetDeCroix />);
+    await screen.findByText("La Bleue");
+
+    fireEvent.click(screen.getByRole("button", { name: /Exporter 8a\.nu/u }));
+
+    await waitFor(() => expect(clics.length).toBe(1));
+    expect(appels.some((u) => u.endsWith("/8anu/export"))).toBe(true);
+    expect(clics[0]).toMatch(/^carnet-de-croix-\d{4}-\d{2}-\d{2}\.csv$/u);
+    globalThis.URL.createObjectURL = createObjectURL;
+    globalThis.URL.revokeObjectURL = revokeObjectURL;
+    globalThis.HTMLAnchorElement.prototype.click = clickOriginal;
+  });
+});

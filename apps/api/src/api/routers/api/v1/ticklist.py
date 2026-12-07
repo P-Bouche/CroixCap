@@ -8,12 +8,16 @@ from collections.abc import AsyncIterator
 from datetime import date
 from typing import Annotated, Literal
 
+import httpx
 from db import get_session_maker
+from db.accessors.sync import enregistrer
 from db.accessors.ticklist import ajouter, lister, nouvelle_entree
 from db.models.ticklist import Ticklist
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from api.oblyk import AscentOblyk, ClientOblyk, get_oblyk_client
 
 router = APIRouter()
 
@@ -41,7 +45,9 @@ class SaisieCroix(BaseModel):
     operation_id="ticklist_creer",
     summary="Enregistrer une croix ou un flash saisi via le chat",
 )
-async def creer(saisie: SaisieCroix, session: Session) -> Ticklist:
+async def creer(
+    saisie: SaisieCroix, session: Session, oblyk: Annotated[ClientOblyk, Depends(get_oblyk_client)]
+) -> Ticklist:
     entree = nouvelle_entree(
         voie=saisie.voie,
         lieu=saisie.lieu,
@@ -49,7 +55,24 @@ async def creer(saisie: SaisieCroix, session: Session) -> Ticklist:
         realisation=saisie.realisation,
         note=saisie.note,
     )
-    return await ajouter(session, entree)
+    entree = await ajouter(session, entree)
+    if oblyk.configure:
+        # Push auto vers Oblyk, best-effort : une indisponibilité d'Oblyk ne bloque jamais la saisie.
+        try:
+            await oblyk.pousser_ascent(
+                AscentOblyk(
+                    voie=entree.voie,
+                    lieu=entree.lieu,
+                    date=entree.date,
+                    realisation=entree.realisation,
+                )
+            )
+            await enregistrer(session, service="oblyk", mode="auto", statut="ok", details={"pousse": entree.voie})
+        except httpx.HTTPError:
+            await enregistrer(
+                session, service="oblyk", mode="auto", statut="erreur", details={"erreur": "push Oblyk indisponible"}
+            )
+    return entree
 
 
 @router.get(

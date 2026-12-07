@@ -128,3 +128,51 @@ def test_lister_renvoie_les_entrees_les_plus_recentes_dabord(
     assert [e.voie for e in entrees] == ["Recente", "Milieu", "Ancienne"]
     assert entrees[0].realisation == "croix"
     assert entrees[2].realisation == "flash"
+
+
+def test_ajouter_est_idempotent_sur_la_cle_voie_plus_date(session: SessionAsync) -> None:
+    """La clé d'idempotence de la synchro Oblyk est (voie, date) : rejouer le même push
+    ne crée pas de doublon, l'entrée existante est retournée telle quelle."""
+    import asyncio
+
+    async def scenario() -> tuple[Ticklist, Ticklist, list[Ticklist]]:
+        premiere = await ajouter(
+            session,
+            nouvelle_entree(
+                voie="La Bleu", lieu="BlocParty", date=date(2026, 12, 7), realisation="croix"
+            ),
+        )
+        rejouee = await ajouter(
+            session,
+            nouvelle_entree(
+                voie="La Bleu", lieu="BlocParty", date=date(2026, 12, 7), realisation="flash"
+            ),
+        )
+        return premiere, rejouee, await lister(session)
+
+    premiere, rejouee, entrees = asyncio.run(scenario())
+    assert rejouee.id == premiere.id
+    assert rejouee.realisation == "croix"  # le premier enregistrement gagne
+    assert len(entrees) == 1
+
+
+def test_ajouter_distinct_si_la_date_differente(session: SessionAsync) -> None:
+    import asyncio
+
+    async def scenario() -> list[Ticklist]:
+        await ajouter(
+            session,
+            nouvelle_entree(
+                voie="La Bleu", lieu="BlocParty", date=date(2026, 12, 6), realisation="flash"
+            ),
+        )
+        await ajouter(
+            session,
+            nouvelle_entree(
+                voie="La Bleu", lieu="BlocParty", date=date(2026, 12, 7), realisation="croix"
+            ),
+        )
+        return await lister(session)
+
+    entrees = asyncio.run(scenario())
+    assert len(entrees) == 2

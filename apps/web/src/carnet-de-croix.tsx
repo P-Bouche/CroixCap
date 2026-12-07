@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 
 import { listerTicklist, saisirCroix } from "./api/ticklist";
 import type { EntreeTicklist, Realisation } from "./api/ticklist";
+import { exporter8anu, importerOblyk } from "./api/sync";
 
 const aujourdhui = (): string => {
   const maintenant = new Date();
@@ -184,19 +185,55 @@ const ChatSaisie = ({
   );
 };
 
-/** Le carnet de croix, glanceable depuis la home : la liste et le chat de saisie. */
+/** Le carnet de croix, glanceable depuis la home : la liste, le chat de saisie, la synchro Oblyk et l’export 8a.nu. */
 export const CarnetDeCroix = () => {
   const [entrees, setEntrees] = useState<EntreeTicklist[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [chatOuvert, setChatOuvert] = useState(false);
+  const [messageSync, setMessageSync] = useState("");
+  const [syncEnCours, setSyncEnCours] = useState(false);
 
-  useEffect(() => {
+  const charger = () =>
     listerTicklist()
       .then(setEntrees)
       .catch((e: unknown) =>
         setErreur(e instanceof Error ? e.message : "Le carnet de croix n’a pas pu être chargé.")
       );
+
+  useEffect(() => {
+    charger();
   }, []);
+
+  const synchroniserOblyk = async () => {
+    setSyncEnCours(true);
+    setMessageSync("");
+    try {
+      const rapport = await importerOblyk();
+      await charger();
+      setMessageSync(`${rapport.importes} importée(s), ${rapport.ignores} déjà au carnet.`);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "L’import Oblyk a échoué.");
+    } finally {
+      setSyncEnCours(false);
+    }
+  };
+
+  const telechargerExport8anu = async () => {
+    setMessageSync("");
+    try {
+      const csv = await exporter8anu();
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const lien = document.createElement("a");
+      lien.href = url;
+      lien.download = `carnet-de-croix-${aujourdhui()}.csv`;
+      lien.click();
+      URL.revokeObjectURL(url);
+      setMessageSync("Export 8a.nu téléchargé.");
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "L’export 8a.nu a échoué.");
+    }
+  };
 
   return (
     <main className="mx-auto flex min-h-full max-w-2xl flex-col bg-white pb-24 dark:bg-zinc-950">
@@ -218,6 +255,28 @@ export const CarnetDeCroix = () => {
           Ajouter une croix
         </button>
       </header>
+      <div className="flex flex-wrap gap-2 px-4 pb-3">
+        <button
+          type="button"
+          onClick={synchroniserOblyk}
+          disabled={syncEnCours}
+          className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-900 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100"
+        >
+          Synchroniser Oblyk
+        </button>
+        <button
+          type="button"
+          onClick={telechargerExport8anu}
+          className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
+        >
+          Exporter 8a.nu (CSV)
+        </button>
+      </div>
+      {messageSync ? (
+        <p role="status" className="px-4 pb-2 text-sm text-emerald-700 dark:text-emerald-400">
+          {messageSync}
+        </p>
+      ) : null}
       {erreur ? (
         <p role="alert" className="px-4 pb-2 text-sm text-red-700 dark:text-red-400">
           {erreur}

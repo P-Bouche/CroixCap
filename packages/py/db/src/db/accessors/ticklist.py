@@ -26,6 +26,14 @@ def nouvelle_entree(
 
 
 async def ajouter(session: AsyncSession, entree: Ticklist) -> Ticklist:
+    """Ajoute une entrée, idempotente sur la clé (voie, date) : un rejeu (push Oblyk rejoué,
+    double saisie) retourne l'entrée existante sans créer de doublon — le premier enregistrement gagne."""
+    resultat = await session.execute(
+        select(Ticklist).where(Ticklist.voie == entree.voie, Ticklist.date == entree.date)
+    )
+    existante = resultat.scalars().first()
+    if existante is not None:
+        return existante
     session.add(entree)
     await session.commit()
     await session.refresh(entree)
