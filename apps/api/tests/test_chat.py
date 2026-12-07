@@ -190,9 +190,57 @@ def test_post_chat_message_renvoie_l_action_en_attente_transitoire(
     res = client.post("/api/v1/chat/message", json={"message": "choisis pour moi"})
 
     assert res.status_code == 200
-    assert res.json()["action"] == {"type": "choisir", "seance_id": seance_id, "blocage": None, "texte_libre": None, "gym_nom": None}
+    assert res.json()["action"] == {
+        "type": "choisir",
+        "seance_id": seance_id,
+        "blocage": None,
+        "texte_libre": None,
+        "gym_nom": None,
+        "voie": None,
+        "lieu": None,
+        "realisation": None,
+        "note": None,
+    }
     # L'action en attente n'a rien persisté : la séance est toujours « proposee ».
     assert session.exec(select(Seance)).first().statut == "proposee"
+
+
+def test_post_chat_message_renvoie_une_action_croix_en_attente_sans_rien_ecrire(
+    client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket revue #39 : le chat peut formuler « saisir une croix » ; l'écriture elle-même passe
+    par ``POST /api/v1/ticklist`` après confirmation par tap, jamais depuis le chat."""
+    from db.models.ticklist import Ticklist
+
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "J'enregistre ta croix sur « La Bleue » à BlocParty.",
+                "action": {
+                    "type": "croix",
+                    "voie": "La Bleue",
+                    "lieu": "BlocParty",
+                    "realisation": "croix",
+                    "note": "après 3 essais",
+                },
+            },
+            ensure_ascii=False,
+        ),
+    )
+    avant = len(session.exec(select(Ticklist)).all())
+
+    res = client.post("/api/v1/chat/message", json={"message": "j'ai fait La Bleue !"})
+
+    assert res.status_code == 200
+    action = res.json()["action"]
+    assert action["type"] == "croix"
+    assert action["voie"] == "La Bleue"
+    assert action["lieu"] == "BlocParty"
+    assert action["realisation"] == "croix"
+    assert action["note"] == "après 3 essais"
+    # Aucune écriture depuis le chat : le carnet de croix est inchangé.
+    assert len(session.exec(select(Ticklist)).all()) == avant
 
 
 def test_post_chat_message_rejette_un_message_vide(client: TestClient) -> None:
