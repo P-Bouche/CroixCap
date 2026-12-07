@@ -13,3 +13,4 @@ class ExerciseDB(SQLModel, table=True):
     equipement: str = ""
     source: str  # ex. "protocole perso"
     difficulte: int = 3  # 1-5
+    cotations_sous_max: int = 0  # k signé (ticket #37) : négatif = N−k, positif = N+k — docs/recherche-calibrage-cotations.md
