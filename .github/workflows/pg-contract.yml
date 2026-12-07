@@ -32,7 +32,7 @@ jobs:
       MISTRAL_API_KEY: ci-dummy
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4.2.2
         with:
           # Checkout the head BRANCH, not refs/pull/N/merge: the merge ref is recreated lazily on
           # every push and its fetch fails right after ("couldn't find remote ref"). A branch ref
