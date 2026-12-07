@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 
+import { erreurHttp } from "./api/erreur";
 import { env } from "./env";
 
 const optionSchema = z.object({
@@ -68,8 +69,7 @@ const post = async <T>(path: string, body: unknown): Promise<T> => {
 
   if (!res.ok) {
     // Le détail renvoyé par l'API (ex. « Blocage non reconnu ») est affiché tel quel.
-    const detail = (await res.json().catch(() => null)) as { detail?: string } | null;
-    throw new Error(detail?.detail ?? `La requête a échoué (${res.status}).`);
+    throw await erreurHttp(res);
   }
 
   return (await res.json()) as T;
@@ -78,8 +78,8 @@ const post = async <T>(path: string, body: unknown): Promise<T> => {
 /** Lecture seule : badge du cycle + options déjà proposées aujourd'hui (ne crée rien). */
 export const fetchSeanceDuJour = (): Promise<SeanceDuJour> =>
   fetch(apiUrl("/du-jour"))
-    .then((res) => {
-      if (!res.ok) throw new Error(`La requête a échoué (${res.status}).`);
+    .then(async (res) => {
+      if (!res.ok) throw await erreurHttp(res);
       return res.json();
     })
     .then((data) => seanceDuJourSchema.parse(data));
