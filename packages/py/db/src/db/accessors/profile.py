@@ -14,7 +14,7 @@ from sqlmodel import Session, select
 from ..models.cycle_module import CycleModule
 from ..models.plan_macro import PlanMacro
 from ..models.profile import Profile
-from ..workflows.propose_session import seance_du_jour
+from ..workflows.propose_session import _module_actif, _plan_actif, seance_du_jour
 
 DOMAINES_RADAR = frozenset({"Physique", "Technique", "Tactique", "Mental"})
 NOMBRE_AXES_RADAR = 15
@@ -78,33 +78,6 @@ class VueCycle:
     palier_propose: str
     recuperation_restante_minutes: int
     repos_allonge: bool
-
-
-def _plan_actif(session: Session, maintenant: datetime) -> PlanMacro | None:
-    """Le plan macro couvrant aujourd'hui, sinon le plus récent (même règle que le workflow)."""
-    plan = session.exec(
-        select(PlanMacro)
-        .where(PlanMacro.date_debut <= maintenant.date(), PlanMacro.date_fin >= maintenant.date())
-        .order_by(PlanMacro.date_debut.desc())
-    ).first()
-    if plan is None:
-        plan = session.exec(select(PlanMacro).order_by(PlanMacro.date_debut.desc())).first()
-    return plan
-
-
-def _module_actif(session: Session, maintenant: datetime) -> CycleModule:
-    # Même règle que propose_session : premier module du plan actif, repli sur le module le plus récent.
-    plan = _plan_actif(session, maintenant)
-    if plan is not None:
-        module = session.exec(
-            select(CycleModule).where(CycleModule.plan_macro_id == plan.id).order_by(CycleModule.id)
-        ).first()
-        if module is not None:
-            return module
-    module = session.exec(select(CycleModule).order_by(CycleModule.id.desc())).first()
-    if module is None:
-        raise ValueError("Aucun CycleModule enregistré — le seed doit d'abord être appliqué.")
-    return module
 
 
 def vue_cycle(session: Session, maintenant: datetime | None = None) -> VueCycle:

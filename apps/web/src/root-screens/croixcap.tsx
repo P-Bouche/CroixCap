@@ -3,6 +3,8 @@ import { useState } from "react";
 
 import type { ActionEnAttente } from "../chat";
 import { envoyerMessageChat } from "../chat";
+import { saisirCroix } from "../api/ticklist";
+import { aujourdhui } from "../carnet-de-croix";
 import type { RootScreens, RootTexts, StarterScreenProps } from "../root-screens";
 import type { ContexteSalle, PropositionAdaptation } from "../seance-du-jour";
 import {
@@ -129,6 +131,15 @@ export const Home = () => {
       } else if (action.type === "proposer") {
         await proposerSeance(action.gym_nom ? { gym_nom: action.gym_nom } : {});
         await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+      } else if (action.type === "croix" && action.voie && action.lieu) {
+        // « Saisir une croix » : l'écriture passe par POST /api/v1/ticklist, à la date du jour.
+        await saisirCroix({
+          voie: action.voie,
+          lieu: action.lieu,
+          date: aujourdhui(),
+          realisation: action.realisation === "flash" ? "flash" : "croix",
+          note: action.note ?? "",
+        });
       }
       setMessages((m) =>
         m.map((msg) => (msg.action === action ? { ...msg, confirmee: true } : msg))

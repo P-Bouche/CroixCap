@@ -5,7 +5,8 @@ import { listerTicklist, saisirCroix } from "./api/ticklist";
 import type { EntreeTicklist, Realisation } from "./api/ticklist";
 import { exporter8anu, importerOblyk } from "./api/sync";
 
-const aujourdhui = (): string => {
+/** La date du jour en YYYY-MM-DD (fuseau local), pour la saisie d'une croix. */
+export const aujourdhui = (): string => {
   const maintenant = new Date();
   const iso = new Date(maintenant.getTime() - maintenant.getTimezoneOffset() * 60_000)
     .toISOString()

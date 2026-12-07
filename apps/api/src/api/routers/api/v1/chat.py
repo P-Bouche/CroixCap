@@ -6,22 +6,14 @@ renvoie une réponse + éventuellement une action **en attente de confirmation p
 elle-même passe par les endpoints existants (``/seance/choisir``, ``/seance/adapter``, …).
 """
 
-from collections.abc import Iterator
-
 from api.chat import ReponseChat, repondre_chat
-from db import get_sync_engine
+from api.routers.api.v1.seance import session_db
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session
 from utils.mistral import MistralNotConfiguredError
 
 router = APIRouter()
-
-
-def session_db() -> Iterator[Session]:
-    """Une session synchrone sur le moteur du package ``db`` (comme le routeur ``seance``)."""
-    with Session(get_sync_engine()) as session:
-        yield session
 
 
 class MessageChat(BaseModel):
@@ -38,6 +30,10 @@ class ActionEnAttenteDTO(BaseModel):
     blocage: str | None = None
     texte_libre: str | None = None
     gym_nom: str | None = None
+    voie: str | None = None
+    lieu: str | None = None
+    realisation: str | None = None
+    note: str | None = None
 
 
 class ReponseChatDTO(BaseModel):

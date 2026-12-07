@@ -119,12 +119,42 @@ beforeEach(() => {
       return reponse({ seance_id: body.seance_id, gym_nom: "BlocParty", palier: "3" });
     }
     if (chemin.endsWith("/api/v1/seance/proposer")) return reponse(PROPOSITION);
+    if (chemin.endsWith("/api/v1/ticklist") && methode === "POST") {
+      const body = JSON.parse(String(init?.body));
+      return reponse({ id: 42, ...body });
+    }
     if (chemin.endsWith("/api/v1/chat/message")) {
       const body = JSON.parse(String(init?.body));
       if (body.message === "choisis pour moi") {
         return reponse({
           reponse: "Je te propose le 4x4 — palier 3.",
-          action: { type: "choisir", seance_id: 1, blocage: null, texte_libre: null, gym_nom: null },
+          action: {
+            type: "choisir",
+            seance_id: 1,
+            blocage: null,
+            texte_libre: null,
+            gym_nom: null,
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+          },
+        });
+      }
+      if (body.message === "j'ai fait la bleue") {
+        return reponse({
+          reponse: "J'enregistre ta croix sur « La Bleue » à BlocParty.",
+          action: {
+            type: "croix",
+            seance_id: null,
+            blocage: null,
+            texte_libre: null,
+            gym_nom: null,
+            voie: "La Bleue",
+            lieu: "BlocParty",
+            realisation: "croix",
+            note: "après 3 essais",
+          },
         });
       }
       return reponse({ reponse: "Réponse du chatbot.", action: null });
@@ -362,5 +392,33 @@ describe("chatbot ancré (ticket #39)", () => {
       expect(JSON.parse(String(appel?.init?.body))).toEqual({ seance_id: 1 });
     });
     expect(await screen.findByText(/Confirmée — choisir/u)).toBeTruthy();
+  });
+
+  test("une action « croix » en attente appelle POST /api/v1/ticklist après confirmation par tap", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "j'ai fait la bleue" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    // L'action est proposée mais PAS encore écrite dans le carnet de croix.
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — croix/u });
+    expect(appels.find((a) => a.url.endsWith("/api/v1/ticklist"))).toBeUndefined();
+
+    fireEvent.click(confirmer);
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/ticklist"));
+      expect(appel).toBeTruthy();
+      expect(appel?.init?.method).toBe("POST");
+      const body = JSON.parse(String(appel?.init?.body));
+      expect(body.voie).toBe("La Bleue");
+      expect(body.lieu).toBe("BlocParty");
+      expect(body.realisation).toBe("croix");
+      expect(body.note).toBe("après 3 essais");
+      expect(body.date).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
+    });
+    expect(await screen.findByText(/Confirmée — croix/u)).toBeTruthy();
   });
 });

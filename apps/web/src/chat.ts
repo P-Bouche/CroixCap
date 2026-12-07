@@ -6,14 +6,19 @@
 
 import { z } from "zod";
 
+import { erreurHttp } from "./api/erreur";
 import { env } from "./env";
 
 const actionEnAttenteSchema = z.object({
-  type: z.enum(["choisir", "blocage", "proposer"]),
+  type: z.enum(["choisir", "blocage", "proposer", "croix"]),
   seance_id: z.number().nullable(),
   blocage: z.string().nullable(),
   texte_libre: z.string().nullable(),
   gym_nom: z.string().nullable(),
+  voie: z.string().nullable(),
+  lieu: z.string().nullable(),
+  realisation: z.string().nullable(),
+  note: z.string().nullable(),
 });
 
 const reponseChatSchema = z.object({
@@ -31,9 +36,6 @@ export const envoyerMessageChat = (message: string): Promise<ReponseChat> =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ message }),
   }).then(async (res) => {
-    if (!res.ok) {
-      const detail = (await res.json().catch(() => null)) as { detail?: string } | null;
-      throw new Error(detail?.detail ?? `La requête a échoué (${res.status}).`);
-    }
+    if (!res.ok) throw await erreurHttp(res);
     return reponseChatSchema.parse(await res.json());
   });

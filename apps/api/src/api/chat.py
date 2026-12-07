@@ -50,9 +50,11 @@ ou
 {"reponse": "...", "action": {"type": "blocage", "blocage": "<blocage canonique>"}}
 ou
 {"reponse": "...", "action": {"type": "proposer", "gym_nom": "<salle>"}}
+ou
+{"reponse": "...", "action": {"type": "croix", "voie": "<voie>", "lieu": "<salle>", "realisation": "croix" | "flash", "note": "<note éventuelle>"}}
 """
 
-TYPES_ACTION = ("choisir", "blocage", "proposer")
+TYPES_ACTION = ("choisir", "blocage", "proposer", "croix")
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,10 @@ class ActionEnAttente:
     blocage: str | None = None
     texte_libre: str | None = None
     gym_nom: str | None = None
+    voie: str | None = None
+    lieu: str | None = None
+    realisation: str | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -190,6 +196,10 @@ def _parser_reponse(brut: str) -> ReponseChat:
                 blocage=action_brute.get("blocage"),
                 texte_libre=action_brute.get("texte_libre"),
                 gym_nom=action_brute.get("gym_nom"),
+                voie=action_brute.get("voie"),
+                lieu=action_brute.get("lieu"),
+                realisation=action_brute.get("realisation"),
+                note=action_brute.get("note"),
             )
         return ReponseChat(reponse=data["reponse"], action=action)
     return ReponseChat(reponse=brut, action=None)

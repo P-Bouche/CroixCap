@@ -7,6 +7,7 @@
 import { z } from "zod";
 
 import { env } from "../env";
+import { erreurHttp } from "./erreur";
 
 const radarSchema = z.record(
   z.string(),
@@ -67,24 +68,10 @@ export interface ProfilModifiable {
 
 const PROFIL_URL = `${env.VITE_API_URL.replace(/\/+$/u, "")}/api/v1/profil`;
 
-const erreur = async (res: Response, defaut: string): Promise<Error> => {
-  try {
-    const body = (await res.json()) as { detail?: string | { msg?: string }[] };
-    if (typeof body.detail === "string") return new Error(body.detail || defaut);
-    if (Array.isArray(body.detail)) {
-      const messages = body.detail.map((p) => p.msg ?? "").filter(Boolean);
-      if (messages.length > 0) return new Error(messages.join(" · "));
-    }
-  } catch {
-    // Body illisible : le message par défaut parle.
-  }
-  return new Error(defaut);
-};
-
 /** Lecture : profil + cycle actif + plan macro (ne crée ni ne modifie rien). */
 export const fetchProfil = async (): Promise<ProfilOverview> => {
   const res = await fetch(PROFIL_URL);
-  if (!res.ok) throw await erreur(res, "Le profil n’a pas pu être chargé.");
+  if (!res.ok) throw await erreurHttp(res, "Le profil n’a pas pu être chargé.");
   return profilOverviewSchema.parse(await res.json());
 };
 
@@ -97,6 +84,6 @@ export const enregistrerProfil = async (
     headers: { "content-type": "application/json" },
     body: JSON.stringify(maj),
   });
-  if (!res.ok) throw await erreur(res, "Le profil n’a pas pu être enregistré.");
+  if (!res.ok) throw await erreurHttp(res, "Le profil n’a pas pu être enregistré.");
   return profilOverviewSchema.parse(await res.json());
 };
