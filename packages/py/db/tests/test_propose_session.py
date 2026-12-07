@@ -16,7 +16,7 @@ from db.models.exercise_db import ExerciseDB
 from db.models.gym import Gym
 from db.models.seance import Seance
 from db.seed import seed
-from db.workflows.propose_session import choisir_seance, propose_session
+from db.workflows.propose_session import choisir_seance, propose_session, seance_du_jour
 from sqlalchemy import create_engine
 from sqlmodel import Session, select
 
@@ -164,7 +164,7 @@ def test_une_seule_variable_change_entre_les_options(session: Session) -> None:
         assert len(set(base) ^ set(option.exercices)) <= 2
 
 
-def test_choisir_seance_garde_la_choisie_et_ecarte_les_autres_proposees_du_jour(
+def test_choisir_seance_pose_choisie_et_ecarte_les_autres_proposees_du_jour(
     session: Session,
 ) -> None:
     proposition = propose_session(session, maintenant=MAINTENANT)
@@ -172,6 +172,74 @@ def test_choisir_seance_garde_la_choisie_et_ecarte_les_autres_proposees_du_jour(
 
     choisir_seance(session, chosen_id := choisie.seance_id)
 
-    restantes = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
-    assert [s.id for s in restantes] == [chosen_id]
-    assert session.get(Seance, chosen_id) is not None
+    choisie_db = session.get(Seance, chosen_id)
+    assert choisie_db is not None
+    assert choisie_db.statut == "choisie"
+    ecartees = session.exec(select(Seance).where(Seance.statut == "ecartee")).all()
+    assert len(ecartees) == len(proposition.options) - 1
+    assert all(s.id != chosen_id for s in ecartees)
+    # Aucune proposition n'est supprimée : le choix reste rejouable après refetch.
+    assert session.exec(select(Seance).where(Seance.statut == "proposee")).all() == []
+
+
+def test_seance_du_jour_ne_cree_rien_et_lit_les_proposees_du_jour(session: Session) -> None:
+    """GET /seance/du-jour : lecture seule — aucune ``Seance`` créée, salle = repli seed."""
+    avant = session.exec(select(Seance)).all()
+
+    proposition = seance_du_jour(session, maintenant=MAINTENANT)
+
+    assert session.exec(select(Seance)).all() == avant
+    assert proposition.gym_nom == "BlocParty"
+    assert proposition.options == []
+
+
+def test_seance_du_jour_apres_proposition_lit_les_options_proposees(session: Session) -> None:
+    propose_session(session, maintenant=MAINTENANT)
+
+    proposition = seance_du_jour(session, maintenant=MAINTENANT)
+
+    assert proposition.gym_nom == "BlocParty"
+    assert len(proposition.options) == 3
+    assert all(o.statut == "proposee" for o in proposition.options)
+
+
+def test_seance_du_jour_apres_choix_persiste_le_choix_au_refetch(session: Session) -> None:
+    proposition = propose_session(session, maintenant=MAINTENANT)
+    choisie = proposition.options[0]
+
+    choisir_seance(session, choisie.seance_id)
+    relue = seance_du_jour(session, maintenant=MAINTENANT)
+
+    options = {o.seance_id: o for o in relue.options}
+    assert options[choisie.seance_id].statut == "choisie"
+    assert all(o.statut == "ecartee" for o in relue.options if o.seance_id != choisie.seance_id)
+
+
+def test_propose_session_fait_le_menage_des_proposees_non_choisies_du_jour(
+    session: Session,
+) -> None:
+    premiere = propose_session(session, maintenant=MAINTENANT)
+
+    seconde = propose_session(session, maintenant=MAINTENANT)
+
+    ecartees = session.exec(select(Seance).where(Seance.statut == "ecartee")).all()
+    assert {s.id for s in ecartees} == {o.seance_id for o in premiere.options}
+    proposees = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    assert {s.id for s in proposees} == {o.seance_id for o in seconde.options}
+
+
+def test_proposer_dans_une_autre_salle_persiste_la_salle_du_jour_au_refetch(
+    session: Session,
+) -> None:
+    propose_session(session, maintenant=MAINTENANT)
+
+    propose_session(
+        session,
+        gym_nom="Annot",
+        etat_du_jour={"kilter_disponible": False, "frequentation": "calme"},
+        maintenant=MAINTENANT,
+    )
+    relue = seance_du_jour(session, maintenant=MAINTENANT)
+
+    assert relue.gym_nom == "Annot"
+    assert all(o.statut == "proposee" for o in relue.options)

@@ -40,7 +40,7 @@ def client(session: Session) -> TestClient:
 
 
 def _seance_du_jour_choisie(client: TestClient) -> int:
-    options = client.post("/api/v1/seance/du-jour", json={}).json()["options"]
+    options = client.post("/api/v1/seance/proposer", json={}).json()["options"]
     seance_id = options[0]["seance_id"]
     client.post("/api/v1/seance/choisir", json={"seance_id": seance_id})
     return seance_id
@@ -49,7 +49,7 @@ def _seance_du_jour_choisie(client: TestClient) -> int:
 def test_du_jour_expose_les_chips_de_blocage_contextuels_a_la_salle(
     client: TestClient, session: Session
 ) -> None:
-    res = client.post("/api/v1/seance/du-jour", json={})
+    res = client.post("/api/v1/seance/proposer", json={})
 
     data = res.json()
     assert "kilter_indisponible" in data["blocages_suggeres"]  # BlocParty est équipée d'un Kilter
@@ -130,7 +130,9 @@ def test_adaptation_choisir_index_hors_limites_est_refuse(client: TestClient) ->
         "/api/v1/seance/adapter", json={"seance_id": seance_id, "blocage": "foule"}
     )
 
-    with pytest.raises(ValueError, match="hors de 0"):
-        client.post(
-            "/api/v1/seance/adaptation/choisir", json={"seance_id": seance_id, "index": 99}
-        )
+    res = client.post(
+        "/api/v1/seance/adaptation/choisir", json={"seance_id": seance_id, "index": 99}
+    )
+
+    assert res.status_code == 400
+    assert "hors de 0" in res.json()["detail"]

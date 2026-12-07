@@ -1,6 +1,11 @@
 """Workflow ``propose_session`` : lit l'état du cycle + plan macro + état du jour de la salle →
 propose 2-3 options de séance écrites dans ``Seance`` (statut « proposee »).
 
+Split lecture/écriture (ticket #34) : ``seance_du_jour`` lit l'état + les options déjà proposées
+sans rien créer (GET) ; ``propose_session`` régénère les options (POST) en écartant d'abord les
+propositions non choisies du même jour dans la même salle. Statuts d'une ``Seance`` :
+« proposee », « choisie », « ecartee », « realisee ».
+
 Schéma : ``état cycle + contexte salle ──> workflow ──> 2-3 propositions``. Les règles du protocole
 sont encodées telles quelles, jamais réinterprétées : palier qui monte uniquement si la séance est
 sans chute ; chute en série 1-2 = redescente immédiate du palier ; pompe >= 8/10 = repos allongé ;
@@ -35,7 +40,7 @@ DESCENTE_ETIREMENTS = "Descente + étirements"
 
 @dataclass(frozen=True)
 class OptionSeance:
-    """Une option de séance proposée, écrite en ``Seance`` (statut « proposee »)."""
+    """Une option de séance proposée, écrite en ``Seance`` (statut « proposee »/« choisie »)."""
 
     titre: str
     description: str
@@ -43,6 +48,7 @@ class OptionSeance:
     duree_minutes: int
     exercices: list[str]
     seance_id: int
+    statut: str = "proposee"
 
 
 @dataclass(frozen=True)
@@ -186,6 +192,92 @@ def _options(
     return options
 
 
+def _seance_du_jour_row(session: Session, maintenant: datetime) -> Seance | None:
+    """La séance du jour : la « choisie » du jour, sinon la dernière « proposee » du jour."""
+    jour = func.date(maintenant)
+    choisie = session.exec(
+        select(Seance)
+        .where(func.date(Seance.date) == jour, Seance.statut == "choisie")
+        .order_by(Seance.id.desc())
+    ).first()
+    if choisie is not None:
+        return choisie
+    return session.exec(
+        select(Seance)
+        .where(func.date(Seance.date) == jour, Seance.statut == "proposee")
+        .order_by(Seance.id.desc())
+    ).first()
+
+
+def _gym_du_jour(session: Session, maintenant: datetime) -> Gym:
+    """Salle du jour = ``Seance.gym_id`` de la séance du jour, repli sur la salle seed par défaut."""
+    seance = _seance_du_jour_row(session, maintenant)
+    if seance is not None:
+        gym = session.get(Gym, seance.gym_id)
+        if gym is not None:
+            return gym
+    gym = session.exec(select(Gym).order_by(Gym.id)).first()
+    if gym is None:
+        raise ValueError("Aucune salle enregistrée — passez `gym_nom` pour la créer.")
+    return gym
+
+
+def _options_du_jour(
+    session: Session, module: CycleModule, gym: Gym, maintenant: datetime
+) -> tuple[int, bool, str, list[OptionSeance]]:
+    """Badge d'état du cycle + options déjà écrites en ``Seance`` pour la salle du jour.
+
+    Les titres/descriptions ne vivent pas en base : ils sont recalculés à l'identique (les options
+    sont déterministes) et appairés aux ``Seance`` du jour par ordre de création.
+    """
+    derniere = _derniere_seance_realisee(session, module.id)
+    recuperation = _recuperation_restante_minutes(derniere, maintenant)
+    palier = _palier_propose(module.palier_actuel, derniere)
+    repos_allonge = derniere is not None and any(p >= SEUIL_POMPE_ALERTE for p in derniere.pompe_par_serie)
+    seances = session.exec(
+        select(Seance)
+        .where(
+            func.date(Seance.date) == func.date(maintenant),
+            Seance.gym_id == gym.id,
+            Seance.statut.in_(["proposee", "choisie"]),
+        )
+        .order_by(Seance.id)
+    ).all()
+    calcules = _options(palier, gym.etat_du_jour, recuperation)
+    options = [
+        OptionSeance(
+            titre=titre,
+            description=description,
+            palier=palier,
+            duree_minutes=duree,
+            exercices=exercices,
+            seance_id=seance.id,
+            statut=seance.statut,
+        )
+        for (titre, description, duree, exercices), seance in zip(calcules, seances)
+    ]
+    return recuperation, repos_allonge, palier, options
+
+
+def seance_du_jour(session: Session, maintenant: datetime | None = None) -> PropositionSeance:
+    """Lecture seule (GET) : l'état du cycle + les options déjà proposées aujourd'hui dans la
+    salle du jour. Ne crée ni ne modifie rien.
+    """
+    maintenant = maintenant or datetime.now(UTC)
+    module = _module_actif(session, maintenant)
+    gym = _gym_du_jour(session, maintenant)
+    recuperation, repos_allonge, palier, options = _options_du_jour(session, module, gym, maintenant)
+    return PropositionSeance(
+        gym_nom=gym.nom,
+        palier_actuel=module.palier_actuel,
+        palier_propose=palier,
+        recuperation_restante_minutes=recuperation,
+        repos_allonge=repos_allonge,
+        blocages_suggeres=blocages_suggeres(gym),
+        options=options,
+    )
+
+
 def propose_session(
     session: Session,
     *,
@@ -195,12 +287,23 @@ def propose_session(
 ) -> PropositionSeance:
     """Lit l'état en base (cycle, plan macro, salle) et écrit 2-3 ``Seance`` « proposee ».
 
-    Le workflow lit l'état en base plutôt que de le recevoir en paramètre : il ne décide jamais
-    sur un état périmé.
+    Ménage auto avant écriture : les propositions non choisies du même jour dans la même salle
+    passent au statut « ecartee ». Le workflow lit l'état en base plutôt que de le recevoir en
+    paramètre : il ne décide jamais sur un état périmé.
     """
     maintenant = maintenant or datetime.now(UTC)
     module = _module_actif(session, maintenant)
     gym = _gym(session, gym_nom, etat_du_jour)
+    for ancienne in session.exec(
+        select(Seance).where(
+            Seance.statut == "proposee",
+            Seance.gym_id == gym.id,
+            func.date(Seance.date) == func.date(maintenant),
+        )
+    ).all():
+        ancienne.statut = "ecartee"
+        session.add(ancienne)
+    session.flush()
     derniere = _derniere_seance_realisee(session, module.id)
     recuperation = _recuperation_restante_minutes(derniere, maintenant)
     palier = _palier_propose(module.palier_actuel, derniere)
@@ -242,11 +345,13 @@ def propose_session(
 
 
 def choisir_seance(session: Session, seance_id: int) -> Seance:
-    """Enregistre le choix de Paul : la proposition choisie reste, les autres proposées du même
-    jour dans la même salle sont écartées (le schéma n'a pas de statut « choisie »)."""
+    """Enregistre le choix de Paul : la proposition choisie passe « choisie », les autres proposées
+    du même jour dans la même salle passent « ecartee » (rien n'est supprimé)."""
     choisie = session.get(Seance, seance_id)
     if choisie is None or choisie.statut != "proposee":
         raise ValueError(f"Séance {seance_id} inconnue ou non proposée.")
+    choisie.statut = "choisie"
+    session.add(choisie)
     autres = session.exec(
         select(Seance).where(
             Seance.statut == "proposee",
@@ -256,6 +361,7 @@ def choisir_seance(session: Session, seance_id: int) -> Seance:
         )
     ).all()
     for autre in autres:
-        session.delete(autre)
+        autre.statut = "ecartee"
+        session.add(autre)
     session.commit()
     return choisie

@@ -11,7 +11,7 @@ class Seance(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     date: datetime = Field(default_factory=lambda: datetime.now(UTC))
-    statut: str = "proposee"  # proposee | realisee
+    statut: str = "proposee"  # proposee | choisie | ecartee | realisee
     cycle_module_id: int = Field(foreign_key="cycle_module.id")
     gym_id: int = Field(foreign_key="gym.id")
     palier: str | None = None

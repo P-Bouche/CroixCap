@@ -79,7 +79,8 @@ jobs:
           "
           # Regression guards: never a 500 on first boot.
           curl -sf http://127.0.0.1:3001/api/v1/ticklist | grep -q '\[\]'
-          curl -sf -X POST http://127.0.0.1:3001/api/v1/seance/du-jour \
+          curl -sf http://127.0.0.1:3001/api/v1/seance/du-jour | grep -q '"options"'
+          curl -sf -X POST http://127.0.0.1:3001/api/v1/seance/proposer \
             -H 'Content-Type: application/json' \
             -d '{"gym_nom":"BlocParty","etat_du_jour":{"kilter_disponible":true,"frequentation":"calme"}}' \
             | grep -q '"options"'

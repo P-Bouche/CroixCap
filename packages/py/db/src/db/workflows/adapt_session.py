@@ -202,7 +202,7 @@ def _adaptations(
 
 def _seance_du_jour(session: Session, seance_id: int) -> Seance:
     seance = session.get(Seance, seance_id)
-    if seance is None or seance.statut != "proposee":
+    if seance is None or seance.statut not in ("proposee", "choisie"):
         raise ValueError(f"Séance {seance_id} inconnue ou non proposée.")
     return seance
 

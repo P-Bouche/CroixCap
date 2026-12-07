@@ -1,8 +1,10 @@
-"""Les endpoints « séance du jour » (proposition → choix), testés avec une base SQLite seedée.
+"""Les endpoints « séance du jour » (lecture GET / écriture POST), testés avec une base SQLite seedée.
 
-Seam testé : ``POST /api/v1/seance/du-jour`` et ``POST /api/v1/seance/choisir``. La session Postgres est
-remplacée par une session SQLite en mémoire (``dependency_overrides``) ; le workflow derrière est
-testé en détail dans ``packages/py/db/tests/test_propose_session.py``.
+Seam testé : ``GET /api/v1/seance/du-jour`` (lecture seule), ``POST /api/v1/seance/proposer``
+(régénère les options + ménage des proposées non choisies), ``POST /api/v1/seance/choisir``
+(statuts « choisie »/« ecartee »), ``POST /api/v1/seance/adapter`` (400 si blocage non reconnu).
+La session Postgres est remplacée par une session SQLite en mémoire (``dependency_overrides``) ;
+le workflow derrière est testé en détail dans ``packages/py/db/tests/test_propose_session.py``.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -46,35 +48,88 @@ def client(session: Session) -> TestClient:
     return TestClient(app)
 
 
-def test_du_jour_propose_2_a_3_options_et_le_badge_du_cycle(client: TestClient, session: Session) -> None:
-    res = client.post("/api/v1/seance/du-jour", json={})
+def test_get_du_jour_ne_cree_rien_et_repli_sur_la_salle_seed(client: TestClient, session: Session) -> None:
+    res = client.get("/api/v1/seance/du-jour")
 
     assert res.status_code == 200
     data = res.json()
     assert data["gym_nom"] == "BlocParty"
     assert data["palier_actuel"] == "1"
-    assert data["palier_propose"] == "1"  # aucune séance réalisée : le palier ne monte pas
     assert data["recuperation_restante_minutes"] == 0
+    assert data["options"] == []
+    assert session.exec(select(Seance)).all() == []
+
+
+def test_post_proposer_genere_2_a_3_options_et_le_badge_du_cycle(client: TestClient, session: Session) -> None:
+    res = client.post("/api/v1/seance/proposer", json={})
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["gym_nom"] == "BlocParty"
+    assert data["palier_propose"] == "1"  # aucune séance réalisée : le palier ne monte pas
     assert 2 <= len(data["options"]) <= 3
-    assert all(o["palier"] == "1" for o in data["options"])
+    assert all(o["statut"] == "proposee" for o in data["options"])
     proposees = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
     assert len(proposees) == len(data["options"])
 
 
-def test_du_jour_dans_une_salle_non_enregistree_cree_le_gym_a_la_volee(
+def test_post_proposer_dans_une_salle_non_enregistree_puis_get_garde_cette_salle(
     client: TestClient, session: Session
 ) -> None:
     res = client.post(
-        "/api/v1/seance/du-jour",
+        "/api/v1/seance/proposer",
         json={"gym_nom": "Annot", "etat_du_jour": {"kilter_disponible": False, "frequentation": "calme"}},
     )
 
     assert res.status_code == 200
-    data = res.json()
-    assert data["gym_nom"] == "Annot"
-    assert all("Kilter" not in ex for o in data["options"] for ex in o["exercices"])
+    assert res.json()["gym_nom"] == "Annot"
     gym = session.exec(select(Gym).where(Gym.nom == "Annot")).one()
     assert gym.etat_du_jour["kilter_disponible"] is False
+    # Refetch en lecture : la salle du jour ne revient pas à BlocParty.
+    relu = client.get("/api/v1/seance/du-jour").json()
+    assert relu["gym_nom"] == "Annot"
+    assert len(relu["options"]) == res.json()["options"].__len__()
+
+
+def test_get_du_jour_apres_proposition_lit_les_options_sans_en_creer_de_nouvelles(
+    client: TestClient, session: Session
+) -> None:
+    client.post("/api/v1/seance/proposer", json={})
+    avant = len(session.exec(select(Seance)).all())
+
+    res = client.get("/api/v1/seance/du-jour")
+
+    data = res.json()
+    assert 2 <= len(data["options"]) <= 3
+    assert len(session.exec(select(Seance)).all()) == avant
+
+
+def test_post_proposer_fait_le_menage_des_proposees_non_choisies_du_jour(
+    client: TestClient, session: Session
+) -> None:
+    premiere = client.post("/api/v1/seance/proposer", json={}).json()["options"]
+
+    seconde = client.post("/api/v1/seance/proposer", json={}).json()["options"]
+
+    ecartees = session.exec(select(Seance).where(Seance.statut == "ecartee")).all()
+    assert {s.id for s in ecartees} == {o["seance_id"] for o in premiere}
+    proposees = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    assert {s.id for s in proposees} == {o["seance_id"] for o in seconde}
+
+
+def test_choisir_puis_refetch_le_choix_persiste(client: TestClient, session: Session) -> None:
+    options = client.post("/api/v1/seance/proposer", json={}).json()["options"]
+    choisie = options[0]["seance_id"]
+
+    res = client.post("/api/v1/seance/choisir", json={"seance_id": choisie})
+
+    assert res.status_code == 200
+    assert res.json()["seance_id"] == choisie
+    assert session.get(Seance, choisie).statut == "choisie"
+    assert len(session.exec(select(Seance).where(Seance.statut == "ecartee")).all()) == len(options) - 1
+    # Refetch en lecture : le badge « choisie » survit, rien n'est supprimé.
+    relu = client.get("/api/v1/seance/du-jour").json()
+    assert [(o["seance_id"], o["statut"]) for o in relu["options"]] == [(choisie, "choisie")]
 
 
 def test_du_jour_apres_une_seance_sans_chute_ne_propose_jamais_au_dessus(
@@ -96,22 +151,21 @@ def test_du_jour_apres_une_seance_sans_chute_ne_propose_jamais_au_dessus(
     )
     session.commit()
 
-    res = client.post("/api/v1/seance/du-jour", json={})
+    data = client.post("/api/v1/seance/proposer", json={}).json()
 
-    data = res.json()
     assert data["palier_propose"] in {"2", "3"}
     assert int(data["palier_propose"]) <= 3
 
 
-def test_choisir_garde_la_seance_choisie_et_ecarte_les_autres_proposees(
+def test_adapter_avec_texte_libre_non_reconnu_renvoie_400_avec_le_message(
     client: TestClient, session: Session
 ) -> None:
-    options = client.post("/api/v1/seance/du-jour", json={}).json()["options"]
-    choisie = options[0]["seance_id"]
+    options = client.post("/api/v1/seance/proposer", json={}).json()["options"]
 
-    res = client.post("/api/v1/seance/choisir", json={"seance_id": choisie})
+    res = client.post(
+        "/api/v1/seance/adapter",
+        json={"seance_id": options[0]["seance_id"], "texte_libre": "ariencompris"},
+    )
 
-    assert res.status_code == 200
-    assert res.json()["seance_id"] == choisie
-    restantes = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
-    assert [s.id for s in restantes] == [choisie]
+    assert res.status_code == 400
+    assert "non reconnu" in res.json()["detail"]

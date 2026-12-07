@@ -20,6 +20,7 @@ const PROPOSITION = {
       duree_minutes: 60,
       exercices: ["Échauffement technique", "4x4", "Descente + étirements"],
       seance_id: 1,
+      statut: "proposee",
     },
     {
       titre: "Volume continu",
@@ -28,6 +29,7 @@ const PROPOSITION = {
       duree_minutes: 45,
       exercices: ["Échauffement technique", "Volume continu", "Descente + étirements"],
       seance_id: 2,
+      statut: "proposee",
     },
   ],
 };
@@ -66,6 +68,7 @@ const PROPOSITION_ADAPTATION = {
 };
 
 let appels: Appel[];
+let etatDuJour = PROPOSITION;
 const vraiFetch = globalThis.fetch;
 
 const renderHome = () => {
@@ -82,10 +85,21 @@ const renderHome = () => {
 
 beforeEach(() => {
   appels = [];
+  etatDuJour = PROPOSITION;
   globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
     appels.push({ url: String(url), init });
     const chemin = String(url);
-    if (chemin.endsWith("/api/v1/seance/adapter")) return reponse(PROPOSITION_ADAPTATION);
+    const methode = init?.method ?? "GET";
+    if (chemin.endsWith("/api/v1/seance/adapter")) {
+      const body = JSON.parse(String(init?.body));
+      if (body.texte_libre === "ariencompris") {
+        return new Response(JSON.stringify({ detail: "Blocage non reconnu : « arienchpris »." }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return reponse(PROPOSITION_ADAPTATION);
+    }
     if (chemin.endsWith("/api/v1/seance/adaptation/choisir")) {
       return reponse({
         seance_id: 1,
@@ -93,7 +107,19 @@ beforeEach(() => {
         blocages: ["kilter_indisponible"],
       });
     }
-    return reponse(PROPOSITION);
+    if (chemin.endsWith("/api/v1/seance/choisir")) {
+      // Le choix persiste côté serveur : le prochain GET renvoie la séance « choisie ».
+      const body = JSON.parse(String(init?.body));
+      etatDuJour = {
+        ...PROPOSITION,
+        options: PROPOSITION.options
+          .filter((o) => o.seance_id === body.seance_id)
+          .map((o) => ({ ...o, statut: "choisie" })),
+      };
+      return reponse({ seance_id: body.seance_id, gym_nom: "BlocParty", palier: "3" });
+    }
+    if (chemin.endsWith("/api/v1/seance/proposer")) return reponse(PROPOSITION);
+    return reponse(etatDuJour);
   }) as unknown as typeof fetch;
 });
 
@@ -138,7 +164,18 @@ describe("home glanceable", () => {
     });
   });
 
-  test("une salle non enregistrée est créée à la volée via le chat (nom + état du jour)", async () => {
+  test("le chargement initial de la home est un GET lecture seule sur /du-jour", async () => {
+    renderHome();
+
+    await screen.findByText("Séance du jour");
+
+    const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/du-jour"));
+    expect(appel).toBeTruthy();
+    expect(appel?.init?.method ?? "GET").toBe("GET");
+    expect(appel?.init?.body).toBeUndefined();
+  });
+
+  test("proposer dans une autre salle passe par POST /proposer (nom + état du jour)", async () => {
     renderHome();
     fireEvent.click(await screen.findByText("Discuter / choisir"));
     fireEvent.change(screen.getByLabelText(/Nom de la salle/u), {
@@ -148,13 +185,26 @@ describe("home glanceable", () => {
     fireEvent.click(screen.getByText("Proposer dans cette salle"));
 
     await waitFor(() => {
-      // Le dernier appel du-jour est celui du chat (le premier charge la home).
-      const appel = appels.filter((a) => a.url.endsWith("/api/v1/seance/du-jour")).at(-1);
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/proposer"));
       expect(appel).toBeTruthy();
+      expect(appel?.init?.method).toBe("POST");
       const body = JSON.parse(String(appel?.init?.body));
       expect(body.gym_nom).toBe("Annot");
       expect(body.etat_du_jour.kilter_disponible).toBe(false);
     });
+  });
+
+  test("après le choix, le badge « — choisie » survit au refetch", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(await screen.findByText("4x4 — palier 3", { selector: "button" }));
+
+    expect(await screen.findByText(/— choisie/u)).toBeTruthy();
+    // Le refetch (GET) a été déclenché après le choix.
+    await waitFor(() => {
+      expect(appels.filter((a) => a.url.endsWith("/api/v1/seance/du-jour")).length).toBe(2);
+    });
+    expect(screen.getByText(/— choisie/u)).toBeTruthy();
   });
 
   test("la home porte un lien vers le carnet de croix (chatbot accessible depuis `/`)", () => {
@@ -219,5 +269,17 @@ describe("adaptation d’un blocage, contextuelle à la salle", () => {
         texte_libre: "Le kilter est en panne",
       });
     });
+  });
+
+  test("un texte libre non reconnu affiche une erreur visible (pas d'échec silencieux)", async () => {
+    renderHome();
+    fireEvent.click(await screen.findByText("Discuter / choisir"));
+    fireEvent.click(screen.getByText("Quelque chose bloque"));
+    fireEvent.change(screen.getByLabelText(/Ou en texte libre/u), {
+      target: { value: "ariencompris" },
+    });
+    fireEvent.click(screen.getByText("Déclarer"));
+
+    expect(await screen.findByText(/Blocage non reconnu/u)).toBeTruthy();
   });
 });

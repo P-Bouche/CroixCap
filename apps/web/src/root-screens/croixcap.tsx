@@ -8,6 +8,7 @@ import {
   choisirSeance,
   fetchAdaptations,
   fetchSeanceDuJour,
+  proposerSeance,
 } from "../seance-du-jour";
 
 /**
@@ -76,30 +77,53 @@ export const Home = () => {
   const [propositionBlocage, setPropositionBlocage] =
     useState<PropositionAdaptation | null>(null);
   const [adaptationChoisie, setAdaptationChoisie] = useState("");
+  const [erreur, setErreur] = useState("");
+  const [enCours, setEnCours] = useState(false);
 
   const declarerBlocage = async (blocage?: string, texteLibre?: string) => {
     const seanceId = choix ?? data?.options[0]?.seance_id;
     if (!seanceId) return;
-    const proposition = await fetchAdaptations({
-      seance_id: seanceId,
-      blocage,
-      texte_libre: texteLibre,
-    });
-    setPropositionBlocage(proposition);
-    setAdaptationChoisie("");
+    setEnCours(true);
+    setErreur("");
+    try {
+      const proposition = await fetchAdaptations({
+        seance_id: seanceId,
+        blocage,
+        texte_libre: texteLibre,
+      });
+      setPropositionBlocage(proposition);
+      setAdaptationChoisie("");
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Échec de la déclaration du blocage.");
+    } finally {
+      setEnCours(false);
+    }
   };
 
   const choisirAdaptationChoix = async (index: number) => {
     const seanceId = propositionBlocage?.seance_id;
     if (!seanceId) return;
-    const res = await choisirAdaptation(seanceId, index);
-    setAdaptationChoisie(res.adaptation_choisie);
+    setErreur("");
+    try {
+      const res = await choisirAdaptation(seanceId, index);
+      setAdaptationChoisie(res.adaptation_choisie);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Échec de l'enregistrement de l'adaptation.");
+    }
   };
 
   const choisir = async (seanceId: number) => {
-    await choisirSeance(seanceId);
-    setChoix(seanceId);
-    await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+    setEnCours(true);
+    setErreur("");
+    try {
+      await choisirSeance(seanceId);
+      setChoix(seanceId);
+      await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Échec de l'enregistrement du choix.");
+    } finally {
+      setEnCours(false);
+    }
   };
 
   const proposerDansLaSalle = async () => {
@@ -111,9 +135,30 @@ export const Home = () => {
         kilter_disponible: kilterDispo,
       },
     };
-    const proposition = await fetchSeanceDuJour(contexte);
-    queryClient.setQueryData(["seance-du-jour"], proposition);
-    setNomSalle("");
+    setEnCours(true);
+    setErreur("");
+    try {
+      await proposerSeance(contexte);
+      setNomSalle("");
+      await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Échec de la proposition dans cette salle.");
+    } finally {
+      setEnCours(false);
+    }
+  };
+
+  const proposer = async () => {
+    setEnCours(true);
+    setErreur("");
+    try {
+      await proposerSeance();
+      await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Échec de la proposition du jour.");
+    } finally {
+      setEnCours(false);
+    }
   };
 
   return (
@@ -153,6 +198,16 @@ export const Home = () => {
             Impossible de charger la proposition.
           </p>
         )}
+        {data && data.options.length === 0 && !isPending && (
+          <button
+            type="button"
+            className={`${bouton} mt-3`}
+            disabled={enCours}
+            onClick={() => proposer()}
+          >
+            Proposer la séance du jour
+          </button>
+        )}
         <ul className="mt-3 flex flex-col gap-2">
           {data?.options.map((option) => (
             <li
@@ -189,11 +244,12 @@ export const Home = () => {
                   <button
                     type="button"
                     className={boutonSecondaire}
-                    aria-pressed={choix === option.seance_id}
+                    aria-pressed={choix === option.seance_id || option.statut === "choisie"}
+                    disabled={enCours}
                     onClick={() => choisir(option.seance_id)}
                   >
                     {option.titre}
-                    {choix === option.seance_id ? " — choisie" : ""}
+                    {choix === option.seance_id || option.statut === "choisie" ? " — choisie" : ""}
                   </button>
                 </li>
               ))}
@@ -234,7 +290,7 @@ export const Home = () => {
               <button
                 type="button"
                 className={bouton}
-                disabled={nomSalle.trim() === ""}
+                disabled={nomSalle.trim() === "" || enCours}
                 onClick={() => proposerDansLaSalle()}
               >
                 Proposer dans cette salle
@@ -259,6 +315,7 @@ export const Home = () => {
                       key={blocage}
                       type="button"
                       className={boutonSecondaire}
+                      disabled={enCours}
                       onClick={() => declarerBlocage(blocage)}
                     >
                       {ETIQUETTES_BLOCAGE[blocage] ?? blocage}
@@ -276,11 +333,16 @@ export const Home = () => {
                 <button
                   type="button"
                   className={bouton}
-                  disabled={texteBlocage.trim() === ""}
+                  disabled={texteBlocage.trim() === "" || enCours}
                   onClick={() => declarerBlocage(undefined, texteBlocage)}
                 >
                   Déclarer
                 </button>
+                {erreur && (
+                  <p role="alert" className="text-sm text-red-400">
+                    {erreur}
+                  </p>
+                )}
                 {propositionBlocage && (
                   <ul className="flex flex-col gap-2" aria-label="Adaptations proposées">
                     {propositionBlocage.adaptations.map((adaptation, index) => (
