@@ -2,8 +2,8 @@
 
 Seams testés : ``nouvelle_entree`` (la distinction croix / flash du glossaire, rejetée sinon),
 ``ajouter`` et ``lister`` (persistance et ordre antéchronologique), sur une base SQLite en
-mémoire enveloppée dans un adaptateur async minimal — les accessors prennent une
-``AsyncSession`` en production, ici une ``Session`` synchrone fait l'affaire.
+mémoire enveloppée dans un adaptateur async minimal fidèle à l'interface ``AsyncSession``
+(``execute``, pas ``exec``) — c'est ce qui a permis au 500 de passer inaperçu.
 """
 
 from datetime import date
@@ -31,8 +31,9 @@ class SessionAsync:
     async def refresh(self, objet: Ticklist) -> None:
         self._session.refresh(objet)
 
-    async def exec(self, statement):  # type: ignore[no-untyped-def]
-        return self._session.exec(statement)
+    async def execute(self, statement):  # type: ignore[no-untyped-def]
+        # Interface AsyncSession réelle : pas de .exec() (bug du 500 sur GET /api/v1/ticklist).
+        return self._session.execute(statement)
 
 
 @pytest.fixture

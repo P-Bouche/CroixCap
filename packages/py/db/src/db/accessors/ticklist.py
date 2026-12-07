@@ -34,7 +34,7 @@ async def ajouter(session: AsyncSession, entree: Ticklist) -> Ticklist:
 
 async def lister(session: AsyncSession) -> list[Ticklist]:
     """Le carnet de croix, les voies les plus récentes d'abord."""
-    resultat = await session.exec(
+    resultat = await session.execute(
         select(Ticklist).order_by(Ticklist.date.desc(), Ticklist.id.desc())
     )
-    return list(resultat.all())
+    return list(resultat.scalars().all())
