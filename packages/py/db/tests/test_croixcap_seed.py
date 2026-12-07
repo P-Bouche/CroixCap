@@ -55,6 +55,32 @@ def test_le_seed_enregistre_la_salle_blocparty_avec_son_etat_du_jour(
     assert "kilter_disponible" in etat
 
 
+def test_le_seed_declare_blocparty_en_cotation_couleur_french_sans_n_max_propre(
+    session: Session,
+) -> None:
+    """Ticket #37 : la salle seedée est en représentation « couleur » (bleus = référence du
+    calibrage), échelle french, sans N max propre (repli sur ``Profile.n_max``)."""
+    seed(session)
+    gym = session.exec(select(Gym).where(Gym.nom == "BlocParty")).one()
+    assert gym.representation == "couleur"
+    assert gym.echelle == "french"
+    assert gym.n_max is None
+
+
+def test_le_seed_donne_a_chaque_exercice_un_k_signe_sous_max(session: Session) -> None:
+    """Ticket #37 : ``cotations_sous_max`` signé vit sur chaque exercice (valeurs de
+    docs/recherche-calibrage-cotations.md, confiance medium, à valider coach). Jamais de
+    constante globale."""
+    seed(session)
+    k = {e.nom: e.cotations_sous_max for e in session.exec(select(ExerciseDB)).all()}
+    assert k["4x4"] == -2  # reco N-2/N-3, exemple acté « N max − 2 »
+    assert k["Cycles pompe/récup"] == -1  # N-1 à N-2
+    assert k["Volume continu"] == -3  # N-3 à N-4
+    assert k["Poutre"] == 0  # force max : N à N+1
+    assert k["Bloc limité sur Kilter"] == 1  # boulder limite : N+1
+    assert all(isinstance(v, int) for v in k.values())
+
+
 def test_le_seed_cree_le_module_resi_avec_paliers_et_regles(session: Session) -> None:
     seed(session)
     module = session.exec(select(CycleModule).where(CycleModule.nom == "resi")).one()

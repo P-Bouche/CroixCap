@@ -24,6 +24,7 @@ from ..models.cycle_module import CycleModule
 from ..models.exercise_db import ExerciseDB
 from ..models.gym import Gym
 from ..models.plan_macro import PlanMacro
+from ..models.profile import Profile
 from ..models.seance import Seance
 
 RECUPERATION_MIN_HEURES = 48
@@ -147,8 +148,35 @@ def _palier_propose(palier_actuel: str, derniere: Seance | None) -> str:
     return str(courant)
 
 
+def _n_max_lieu(session: Session, gym: Gym) -> str:
+    """N max du lieu : ``Gym.n_max`` (max salle), repli sur ``Profile.n_max`` ; falaise = son
+    propre max renseigné dans ``Gym.n_max``."""
+    if gym.n_max:
+        return gym.n_max
+    profil = session.exec(select(Profile).order_by(Profile.id)).first()
+    if profil is None:
+        raise ValueError("Aucun profil enregistré — le N max du lieu est inconnu.")
+    return profil.n_max
+
+
+def _calibrage(session: Session, gym: Gym, nom_exercice: str) -> str:
+    """Cible de calibrage de l'exercice dans ce lieu (ticket #37). Salle « couleur » : la règle
+    du protocole « bleus, jamais les rouges » (inchangée). Salle « grade » : « N max du lieu − k
+    de l'exercice », k = ``ExerciseDB.cotations_sous_max`` signé (jamais de constante globale)."""
+    if gym.representation == "couleur":
+        return "sur les bleus (jamais les rouges)"
+    n_max = _n_max_lieu(session, gym)
+    exercice = session.exec(select(ExerciseDB).where(ExerciseDB.nom == nom_exercice)).first()
+    k = exercice.cotations_sous_max if exercice is not None else 0
+    if k < 0:
+        return f"à {abs(k)} cotations sous le N max du lieu ({n_max} − {abs(k)})"
+    if k > 0:
+        return f"à {k} cotations au-dessus du N max du lieu ({n_max} + {k})"
+    return f"au N max du lieu ({n_max})"
+
+
 def _options(
-    palier: str, etat_du_jour: dict[str, Any], recuperation_restante_minutes: int
+    session: Session, palier: str, gym: Gym, recuperation_restante_minutes: int
 ) -> list[tuple[str, str, int, list[str]]]:
     """2-3 options ancrées sur ExerciseDB ; chaque option ne change qu'une seule variable."""
     if recuperation_restante_minutes > 0:
@@ -161,21 +189,23 @@ def _options(
                 [],
             )
         ]
+    calibrage_4x4 = _calibrage(session, gym, QUATRE_X_QUATRE)
+    calibrage_volume = _calibrage(session, gym, VOLUME_CONTINU)
     base = [ECHAUFFEMENT, QUATRE_X_QUATRE, DESCENTE_ETIREMENTS]
     options = [
         (
             f"4x4 — palier {palier}",
-            f"4 séries de 4 voies calibrées sur les bleus (jamais les rouges), palier {palier}.",
+            f"4 séries de 4 voies calibrées {calibrage_4x4}, palier {palier}.",
             60,
             base,
         )
     ]
-    if etat_du_jour.get("kilter_disponible"):
+    if gym.etat_du_jour.get("kilter_disponible"):
         # Une seule variable change : le bloc Kilter s'ajoute au 4x4.
         options.append(
             (
                 f"4x4 + bloc Kilter — palier {palier}",
-                f"4x4 palier {palier} sur les bleus, plus un bloc limité sur Kilter.",
+                f"4x4 palier {palier} calibré {calibrage_4x4}, plus un bloc limité sur Kilter.",
                 75,
                 [ECHAUFFEMENT, QUATRE_X_QUATRE, BLOC_KILTER, DESCENTE_ETIREMENTS],
             )
@@ -184,7 +214,7 @@ def _options(
     options.append(
         (
             "Volume continu",
-            f"Volume continu calibré sur les bleus (jamais les rouges), en remplacement du 4x4 palier {palier}.",
+            f"Volume continu calibré {calibrage_volume}, en remplacement du 4x4 palier {palier}.",
             45,
             [ECHAUFFEMENT, VOLUME_CONTINU, DESCENTE_ETIREMENTS],
         )
@@ -243,7 +273,7 @@ def _options_du_jour(
         )
         .order_by(Seance.id)
     ).all()
-    calcules = _options(palier, gym.etat_du_jour, recuperation)
+    calcules = _options(session, palier, gym, recuperation)
     options = [
         OptionSeance(
             titre=titre,
@@ -310,7 +340,7 @@ def propose_session(
     repos_allonge = derniere is not None and any(p >= SEUIL_POMPE_ALERTE for p in derniere.pompe_par_serie)
 
     options: list[OptionSeance] = []
-    for titre, description, duree, exercices in _options(palier, gym.etat_du_jour, recuperation):
+    for titre, description, duree, exercices in _options(session, palier, gym, recuperation):
         seance = Seance(
             date=maintenant,
             statut="proposee",

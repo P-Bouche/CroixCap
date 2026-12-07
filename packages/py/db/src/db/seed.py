@@ -43,6 +43,8 @@ REGLES_RESI: dict[str, str] = {
     "adaptation": "une seule variable à la fois",
 }
 
+# k signés (cotations_sous_max) issus de docs/recherche-calibrage-cotations.md — confiance
+# medium (transpositions), à valider avec le coach. Jamais de constante globale (ticket #37).
 EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
     {
         "nom": "Échauffement technique",
@@ -50,6 +52,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Technique",
         "equipement": "",
         "difficulte": 1,
+        "cotations_sous_max": -3,  # échauffement 3-4 cotations sous le max
     },
     {
         "nom": "4x4",
@@ -57,6 +60,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Physique",
         "equipement": "mur d'escalade",
         "difficulte": 4,
+        "cotations_sous_max": -2,  # reco N-2/N-3, exemple acté « N max − 2 »
     },
     {
         "nom": "Cycles pompe/récup",
@@ -64,6 +68,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Physique",
         "equipement": "mur d'escalade",
         "difficulte": 4,
+        "cotations_sous_max": -1,  # N-1 à N-2
     },
     {
         "nom": "Volume continu",
@@ -71,6 +76,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Physique",
         "equipement": "mur d'escalade",
         "difficulte": 3,
+        "cotations_sous_max": -3,  # N-3 à N-4
     },
     {
         "nom": "Poutre",
@@ -78,6 +84,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Physique",
         "equipement": "poutre",
         "difficulte": 3,
+        "cotations_sous_max": 0,  # force max : N à N+1
     },
     {
         "nom": "Suspendus",
@@ -85,6 +92,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Physique",
         "equipement": "barre de traction",
         "difficulte": 4,
+        "cotations_sous_max": 0,  # force max : N à N+1
     },
     {
         "nom": "Descente + étirements",
@@ -92,6 +100,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Physique",
         "equipement": "",
         "difficulte": 1,
+        "cotations_sous_max": 0,  # non coté
     },
     {
         "nom": "Lecture de voie",
@@ -99,6 +108,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Technique",
         "equipement": "",
         "difficulte": 2,
+        "cotations_sous_max": -4,  # drills : N-3 à N-5
     },
     {
         "nom": "Travail de placement des pieds",
@@ -106,6 +116,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Technique",
         "equipement": "",
         "difficulte": 2,
+        "cotations_sous_max": -4,  # drills : N-3 à N-5
     },
     {
         "nom": "Bloc limité sur Kilter",
@@ -113,6 +124,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Technique",
         "equipement": "Kilter",
         "difficulte": 4,
+        "cotations_sous_max": 1,  # boulder limite : N+1
     },
     {
         "nom": "Respiration et gestion du stress",
@@ -120,6 +132,7 @@ EXERCICES_PROTOCOLE_PERSO: list[dict[str, str | int]] = [
         "domaine_radar": "Mental",
         "equipement": "",
         "difficulte": 2,
+        "cotations_sous_max": -3,  # basse intensité
     },
 ]
 
@@ -165,6 +178,9 @@ def seed(session: Session) -> None:
     session.add(
         Gym(
             nom="BlocParty",
+            representation="couleur",  # bleus = référence du calibrage — docs/lieux-connus.md
+            echelle="french",
+            n_max=None,  # repli Profile.n_max (7a)
             etat_du_jour={
                 "frequentation": "calme",
                 "sections_fermees": [],

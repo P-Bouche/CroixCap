@@ -228,6 +228,48 @@ def test_propose_session_fait_le_menage_des_proposees_non_choisies_du_jour(
     assert {s.id for s in proposees} == {o.seance_id for o in seconde.options}
 
 
+def test_salle_en_grades_propose_une_cible_n_max_du_lieu_moins_k(session: Session) -> None:
+    """Ticket #37 : en salle « grade » (ex. falaise Annot, créée à la volée), la cible de
+    calibrage est « N max du lieu − k de l'exercice » — repli N max sur Profile (7a), k du 4x4
+    = −2. La règle « bleus » n'a pas de sens hors salle couleur."""
+    proposition = propose_session(
+        session,
+        gym_nom="Annot",
+        etat_du_jour={"kilter_disponible": False, "exterieur": True},
+        maintenant=MAINTENANT,
+    )
+
+    gym = session.exec(select(Gym).where(Gym.nom == "Annot")).one()
+    assert gym.representation == "grade"
+    option_4x4 = next(o for o in proposition.options if "4x4" in o.titre)
+    assert "2 cotations sous le N max du lieu (7a − 2)" in option_4x4.description
+    assert "bleus" not in option_4x4.description
+
+
+def test_le_n_max_propre_de_la_salle_remplace_celui_du_profil(session: Session) -> None:
+    """Ticket #37 : ``Gym.n_max`` (max salle) prime sur ``Profile.n_max`` pour la cible."""
+    session.add(Gym(nom="SalleGrade", representation="grade", echelle="french", n_max="6c"))
+    session.commit()
+
+    proposition = propose_session(session, gym_nom="SalleGrade", maintenant=MAINTENANT)
+
+    option_4x4 = next(o for o in proposition.options if "4x4" in o.titre)
+    assert "(6c − 2)" in option_4x4.description
+    assert "7a" not in option_4x4.description
+
+
+def test_salle_couleur_garde_la_regle_bleus_jamais_les_rouges(session: Session) -> None:
+    """Ticket #37 : en salle « couleur », la règle du protocole est inchangée."""
+    gym = session.exec(select(Gym).where(Gym.nom == "BlocParty")).one()
+    assert gym.representation == "couleur"
+
+    proposition = propose_session(session, maintenant=MAINTENANT)
+
+    option_4x4 = next(o for o in proposition.options if "4x4" in o.titre)
+    assert "bleus" in option_4x4.description
+    assert "rouges" in option_4x4.description
+
+
 def test_proposer_dans_une_autre_salle_persiste_la_salle_du_jour_au_refetch(
     session: Session,
 ) -> None:
