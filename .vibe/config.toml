@@ -1,0 +1,47 @@
+# Permissions Vibe pour CroixCap : lecture libre, écriture et shell en ask
+# (auto-approuvés si default_approval_policy = "auto_approve", choix de Paul),
+# commandes read-only en allowlist. Inspiré de home-energy-consumption-simulator.
+default_approval_policy = "auto_approve"
+
+[tools.read_file]
+permission = "always"
+
+[tools.edit]
+permission = "ask"
+
+[tools.write_file]
+permission = "ask"
+
+[tools.bash]
+permission = "ask"
+allowlist = [
+    "cat",
+    "diff",
+    "find",
+    "git diff",
+    "git log",
+    "git status",
+    "grep",
+    "head",
+    "ls",
+    "pwd",
+    "tail",
+    "wc",
+    "which",
+    "gh issue view",
+    "gh issue list",
+    "gh pr view",
+    "gh pr list",
+    "bash tools/uv.sh run --directory packages/py/db --with pytest pytest",
+    "bash tools/uv.sh run --directory apps/api --with pytest pytest",
+    "bun test",
+]
+
+[tools.mcp_github.issue_read]
+permission = "always"
+
+[tools.mcp_github.list_issues]
+permission = "always"
+
+[tools.mcp_github.get_pull_request]
+permission = "always"
