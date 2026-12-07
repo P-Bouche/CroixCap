@@ -22,4 +22,3 @@ class Profile(SQLModel, table=True):
     )
     plus: str = ""
     moins: str = ""
-    attentes_lundis: str = ""

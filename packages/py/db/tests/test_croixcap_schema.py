@@ -62,3 +62,10 @@ def test_le_radar_du_profile_est_un_json() -> None:
 def test_les_domaines_du_radar_sont_les_quatre_du_design() -> None:
     # Le radar du coach couvre 4 domaines ; le seed les utilise tous.
     assert DOMAINES_RADAR == {"Physique", "Technique", "Tactique", "Mental"}
+
+
+def test_le_profile_n_a_plus_de_champ_attentes_lundis() -> None:
+    # ADR 0003 (ticket #36) : les revues du lundi coach vivent comme jalons du PlanMacro,
+    # les attentes envers le coach n'ont pas leur place dans le Profile.
+    assert "attentes_lundis" not in metadata.tables["profile"].columns
+    assert not hasattr(Profile, "attentes_lundis")
