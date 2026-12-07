@@ -1,9 +1,10 @@
-"""Séance du jour : proposition → choix (ticket #3).
+"""Séance du jour : lecture (GET) / écriture (POST) séparées (ticket #34).
 
-``POST /api/v1/seance/du-jour`` fait tourner le workflow ``propose_session`` (état du cycle + plan
-macro + état du jour de la salle lus en base) et répond le badge d'état du cycle + les 2-3 options
-proposées ; une salle non enregistrée est créée à la volée. ``POST /api/v1/seance/choisir``
-enregistre le choix de Paul.
+``GET /api/v1/seance/du-jour`` lit l'état du cycle + les options déjà proposées aujourd'hui dans la
+salle du jour (repli : salle seed) sans rien créer. ``POST /api/v1/seance/proposer`` fait tourner le
+workflow ``propose_session`` (ménage auto des proposées non choisies du même jour/même salle) ;
+une salle non enregistrée est créée à la volée. ``POST /api/v1/seance/choisir`` pose « choisie »
+sur la proposition retenue et « ecartee » sur les autres.
 """
 
 from collections.abc import Iterator
@@ -12,8 +13,8 @@ from typing import Annotated, Any
 from db import get_sync_engine
 from db.models.gym import Gym
 from db.workflows.adapt_session import adapt_session, choisir_adaptation
-from db.workflows.propose_session import choisir_seance, propose_session
-from fastapi import APIRouter, Depends
+from db.workflows.propose_session import choisir_seance, propose_session, seance_du_jour
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session
 
@@ -43,6 +44,7 @@ class OptionSeanceDTO(BaseModel):
     duree_minutes: int
     exercices: list[str]
     seance_id: int
+    statut: str = "proposee"
 
 
 class SeanceDuJourResponse(BaseModel):
@@ -77,13 +79,25 @@ def _to_dto(proposition) -> SeanceDuJourResponse:
     )
 
 
-@router.post(
+@router.get(
     "/du-jour",
+    operation_id="seance_du_jour",
+    summary="Lit la séance du jour (badge du cycle + options déjà proposées) sans rien créer",
+)
+def get_seance_du_jour(session: DbSession) -> SeanceDuJourResponse:
+    return _to_dto(seance_du_jour(session))
+
+
+@router.post(
+    "/proposer",
     operation_id="proposer_seance_du_jour",
-    summary="Propose la séance du jour (2-3 options) dans le contexte de la salle",
+    summary="Régénère les options de la séance du jour (2-3 propositions) dans le contexte de la salle",
 )
 def proposer_seance_du_jour(request: PropositionRequest, session: DbSession) -> SeanceDuJourResponse:
-    proposition = propose_session(session, gym_nom=request.gym_nom, etat_du_jour=request.etat_du_jour)
+    try:
+        proposition = propose_session(session, gym_nom=request.gym_nom, etat_du_jour=request.etat_du_jour)
+    except ValueError as erreur:
+        raise HTTPException(status_code=400, detail=str(erreur)) from erreur
     return _to_dto(proposition)
 
 
@@ -93,7 +107,10 @@ def proposer_seance_du_jour(request: PropositionRequest, session: DbSession) -> 
     summary="Enregistre le choix de la séance du jour parmi les propositions",
 )
 def choisir_seance_du_jour(request: ChoixRequest, session: DbSession) -> ChoixResponse:
-    choisie = choisir_seance(session, request.seance_id)
+    try:
+        choisie = choisir_seance(session, request.seance_id)
+    except ValueError as erreur:
+        raise HTTPException(status_code=400, detail=str(erreur)) from erreur
     gym = session.get(Gym, choisie.gym_id)
     return ChoixResponse(seance_id=choisie.id, gym_nom=gym.nom, palier=choisie.palier or "")
 
@@ -139,13 +156,18 @@ class ChoixAdaptationResponse(BaseModel):
     summary="Déclare un blocage et propose 2-3 adaptations conformes au cycle (1 variable max)",
 )
 def adapter_seance(request: AdapterRequest, session: DbSession) -> AdaptationResponse:
-    proposition = adapt_session(
-        session,
-        seance_id=request.seance_id,
-        blocage=request.blocage,
-        texte_libre=request.texte_libre,
-        niveau_fatigue=request.niveau_fatigue,
-    )
+    try:
+        proposition = adapt_session(
+            session,
+            seance_id=request.seance_id,
+            blocage=request.blocage,
+            texte_libre=request.texte_libre,
+            niveau_fatigue=request.niveau_fatigue,
+        )
+    except ValueError as erreur:
+        # Texte libre non reconnu, blocage inconnu, séance introuvable : 400 explicite,
+        # jamais un échec silencieux côté UI.
+        raise HTTPException(status_code=400, detail=str(erreur)) from erreur
     return AdaptationResponse(
         seance_id=proposition.seance_id,
         gym_nom=proposition.gym_nom,
@@ -163,7 +185,10 @@ def adapter_seance(request: AdapterRequest, session: DbSession) -> AdaptationRes
 def choisir_adaptation_seance(
     request: ChoixAdaptationRequest, session: DbSession
 ) -> ChoixAdaptationResponse:
-    seance = choisir_adaptation(session, request.seance_id, request.index)
+    try:
+        seance = choisir_adaptation(session, request.seance_id, request.index)
+    except ValueError as erreur:
+        raise HTTPException(status_code=400, detail=str(erreur)) from erreur
     return ChoixAdaptationResponse(
         seance_id=seance.id,
         adaptation_choisie=seance.adaptation_choisie,
