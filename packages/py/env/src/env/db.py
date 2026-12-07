@@ -46,5 +46,10 @@ class Env(BaseEnv):
     def async_database_url(self) -> str:
         return _to_async_url(self.database_url)
 
+    @property
+    def sync_database_url(self) -> str:
+        # psycopg (v3) is the default driver of a bare postgresql:// URL; asyncpg cannot run sync IO.
+        return self.database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
+
 
 env = Env()

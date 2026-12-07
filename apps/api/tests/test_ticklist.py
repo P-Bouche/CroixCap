@@ -37,8 +37,9 @@ class SessionAsync:
     async def refresh(self, objet: Ticklist) -> None:
         self._session.refresh(objet)
 
-    async def exec(self, statement):  # type: ignore[no-untyped-def]
-        return self._session.exec(statement)
+    async def execute(self, statement):  # type: ignore[no-untyped-def]
+        # Interface AsyncSession réelle : pas de .exec() (sinon le 500 lister passe inaperçu).
+        return self._session.execute(statement)
 
 
 @pytest.fixture
