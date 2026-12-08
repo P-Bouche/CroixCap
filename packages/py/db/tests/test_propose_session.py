@@ -308,3 +308,49 @@ def test_proposer_dans_une_autre_salle_persiste_la_salle_du_jour_au_refetch(
 
     assert relue.gym_nom == "Annot"
     assert all(o.statut == "proposee" for o in relue.options)
+
+
+def test_modifier_le_n_max_du_profil_recalcule_le_calibrage_du_lieu(session: Session) -> None:
+    """Ticket #36 (conséquence actée vers T4/#37) : modifier le N max du Profile via
+    ``maj_profil`` recalcule la cible de calibrage d'un lieu en « grade » — la prochaine
+    proposition à Annot cible « 7b − 2 », pas l'ancien « 7a − 2 »."""
+    from db.accessors.profile import maj_profil
+    from db.seed import RADAR_PAUL
+
+    maj_profil(
+        session,
+        objectif_principal="Passer 7b",
+        objectifs_secondaires=[],
+        n_max="7b",
+        n_a_vue="7a",
+        radar=RADAR_PAUL,
+        plus="",
+        moins="",
+    )
+
+    proposition = propose_session(
+        session,
+        gym_nom="Annot",
+        etat_du_jour={"kilter_disponible": False, "exterieur": True},
+        maintenant=MAINTENANT,
+    )
+
+    option_4x4 = next(o for o in proposition.options if "4x4" in o.titre)
+    assert "(7b − 2)" in option_4x4.description
+    assert "7a" not in option_4x4.description
+
+
+def test_calibrage_grade_signe_par_exercice_pas_de_constante_globale(session: Session) -> None:
+    """Ticket #37, scénario qui casse : en salle « grade », chaque option reflète le k signé de
+    SON exercice (4x4 = −2, Volume continu = −3) — un calibrage avec une constante globale
+    (ex. tout à −2) fait échouer ce test."""
+    proposition = propose_session(
+        session,
+        gym_nom="Annot",
+        etat_du_jour={"kilter_disponible": False, "exterieur": True},
+        maintenant=MAINTENANT,
+    )
+
+    options = {o.titre: o for o in proposition.options}
+    assert "(7a − 2)" in options["4x4 — palier 1"].description
+    assert "(7a − 3)" in options["Volume continu"].description

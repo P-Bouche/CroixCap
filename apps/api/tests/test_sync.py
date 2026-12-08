@@ -16,7 +16,7 @@ from db.models.ticklist import Ticklist
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 
 class SessionAsync:
@@ -182,3 +182,85 @@ def test_export_8anu_renvoie_un_csv_importable(client: TestClient) -> None:
     # Antichronologique, croix -> RP, flash -> FL, la note contenant une virgule est quotée.
     assert lignes[1] == "2026-12-07,La Bleue,BlocParty,RP,\"après 3 essais, cool\""
     assert lignes[2] == "2026-12-06,La Verte,Annot,FL,"
+
+
+@pytest.fixture
+def client_avec_session() -> Iterator[tuple[TestClient, Session]]:
+    """Comme ``client``, mais expose la session pour lire la ligne ``Sync`` tracée."""
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    metadata.create_all(engine)
+    session = Session(engine)
+
+    async def session_sqlite() -> Iterator[SessionAsync]:
+        yield SessionAsync(session)
+
+    app = build_app()
+    app.dependency_overrides[get_session] = session_sqlite
+    with TestClient(app) as test_client:
+        yield test_client, session
+    session.close()
+
+
+def test_push_oblyk_indisponible_ne_bloque_pas_la_saisie_locale(
+    client_avec_session: tuple[TestClient, Session], appels_oblyk: list
+) -> None:
+    """Ticket #38, scénario qui casse : Oblyk en panne (500 au push) — la saisie locale est
+    quand même enregistrée (200) et la synchro est tracée « erreur », pas « ok »."""
+    client, session = client_avec_session
+
+    def handler(requete: httpx.Request) -> httpx.Response:
+        if requete.method == "POST":
+            import json
+
+            appels_oblyk.append((requete.method, str(requete.url), json.loads(requete.content)))
+            return httpx.Response(500, json={"error": "oblyk down"})
+        return httpx.Response(200, json=[])
+
+    client.app.dependency_overrides[get_oblyk_client] = lambda: ClientOblyk(
+        base_url="https://oblyk.test/api/v1",
+        token="tok-test",
+        client=httpx.AsyncClient(
+            base_url="https://oblyk.test/api/v1", transport=httpx.MockTransport(handler)
+        ),
+    )
+
+    res = client.post(
+        "/api/v1/ticklist",
+        json={
+            "voie": "La Bleue",
+            "lieu": "BlocParty",
+            "date": "2026-12-07",
+            "realisation": "croix",
+        },
+    )
+
+    assert res.status_code == 200, res.text
+    print("DEBUG BODY:", res.text)
+    assert res.json()["voie"] == "La Bleue"
+    assert len(appels_oblyk) == 1  # le push a bien été tenté
+    entrees = client.get("/api/v1/ticklist").json()
+    assert [e["voie"] for e in entrees] == ["La Bleue"]
+    from db.models.sync import Sync
+
+    ligne = session.exec(select(Sync).where(Sync.service == "oblyk")).one()
+    assert ligne.statut == "erreur"
+    assert "indisponible" in str(ligne.details)
+
+
+def test_import_oblyk_sans_token_renvoie_503_explicite(client: TestClient) -> None:
+    """Ticket #38, scénario qui casse : sans ``OBLYK_API_TOKEN``, l'import renvoie 503 avec le
+    détail, jamais un crash ou un import vide silencieux."""
+    res = client.post("/api/v1/sync/oblyk/import")
+
+    assert res.status_code == 503
+    assert "OBLYK_API_TOKEN" in res.json()["detail"]
+
+
+def test_export_8anu_d_un_carnet_vide_renvoie_lentete_seule(client: TestClient) -> None:
+    """Ticket #38 : un carnet vide s'exporte quand même (CSV valide, en-tête seul)."""
+    res = client.get("/api/v1/sync/8anu/export")
+
+    assert res.status_code == 200
+    assert res.text.strip() == "Date,Route,Crag,Style,Notes"

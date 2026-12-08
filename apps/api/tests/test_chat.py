@@ -17,6 +17,7 @@ from api.routers.api.v1.seance import session_db
 from db import metadata
 from db.models.seance import Seance
 from db.seed import seed
+from db.workflows.propose_session import propose_session
 from fastapi.testclient import TestClient
 from mistralai_capabilities.fastapi.hooks import FastAPIHooks
 from sqlalchemy import create_engine
@@ -247,3 +248,76 @@ def test_post_chat_message_rejette_un_message_vide(client: TestClient) -> None:
     res = client.post("/api/v1/chat/message", json={"message": "   "})
 
     assert res.status_code == 400
+
+
+def test_repondre_chat_renvoie_une_action_blocage_en_attente_sans_rien_ecrire(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #39 : le chat peut formuler « déclarer un blocage » — l'action reste transitoire,
+    aucun blocage n'est enregistré dans la Seance avant confirmation par tap."""
+    client_proposition = propose_session(session, maintenant=MAINTENANT)
+    seance_id = client_proposition.options[0].seance_id
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "Le Kilter est en panne, je déclare le blocage.",
+                "action": {"type": "blocage", "seance_id": seance_id, "blocage": "kilter_indisponible"},
+            },
+            ensure_ascii=False,
+        ),
+    )
+
+    resultat = repondre_chat(session, "le kilter est en panne", maintenant=MAINTENANT)
+
+    assert resultat.action is not None
+    assert resultat.action.type == "blocage"
+    assert resultat.action.blocage == "kilter_indisponible"
+    # Aucune écriture : la séance n'a aucun blocage enregistré.
+    assert session.get(Seance, seance_id).blocages == []
+
+
+def test_repondre_chat_renvoie_une_action_proposer_avec_salle_sans_rien_creer(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #39 : action « proposer » dans une autre salle — transitoire ; aucune salle ni
+    séance n'est créée côté chat (l'écriture passe par POST /seance/proposer après confirmation)."""
+    from db.models.gym import Gym
+
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "Je te propose une séance à Annot.",
+                "action": {"type": "proposer", "gym_nom": "Annot"},
+            },
+            ensure_ascii=False,
+        ),
+    )
+    avant = len(session.exec(select(Seance)).all())
+
+    resultat = repondre_chat(session, "propose à Annot", maintenant=MAINTENANT)
+
+    assert resultat.action is not None
+    assert resultat.action.type == "proposer"
+    assert resultat.action.gym_nom == "Annot"
+    assert session.exec(select(Gym).where(Gym.nom == "Annot")).all() == []
+    assert len(session.exec(select(Seance)).all()) == avant
+
+
+def test_post_chat_message_renvoie_503_quand_mistral_n_est_pas_configure(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #39, scénario qui casse : pas de crédentiel Mistral → 503 explicite avec le
+    détail, jamais un 500."""
+    from utils.mistral import MistralNotConfiguredError
+
+    def _pas_configure(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise MistralNotConfiguredError("pas de clé")
+
+    monkeypatch.setattr("api.routers.api.v1.chat.repondre_chat", _pas_configure)
+
+    res = client.post("/api/v1/chat/message", json={"message": "hello"})
+
+    assert res.status_code == 503
+    assert "pas configuré" in res.json()["detail"]

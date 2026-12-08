@@ -421,4 +421,169 @@ describe("chatbot ancré (ticket #39)", () => {
     });
     expect(await screen.findByText(/Confirmée — croix/u)).toBeTruthy();
   });
+
+  test("une action « blocage » en attente appelle POST /seance/adapter après confirmation par tap", async () => {
+    // Ticket #39 : le chat formule l'action, le workflow écrit après confirmation.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/chat/message")) {
+        return reponse({
+          reponse: "Le Kilter est en panne, je déclare le blocage.",
+          action: {
+            type: "blocage",
+            seance_id: 1,
+            blocage: "kilter_indisponible",
+            texte_libre: null,
+            gym_nom: null,
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+          },
+        });
+      }
+      if (chemin.endsWith("/api/v1/seance/adapter")) return reponse(PROPOSITION_ADAPTATION);
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "le kilter est en panne" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — blocage/u });
+    expect(appels.find((a) => a.url.endsWith("/api/v1/seance/adapter"))).toBeUndefined();
+
+    fireEvent.click(confirmer);
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/adapter"));
+      expect(appel).toBeTruthy();
+      expect(appel?.init?.method).toBe("POST");
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({
+        seance_id: 1,
+        blocage: "kilter_indisponible",
+      });
+    });
+    expect(await screen.findByText(/Confirmée — blocage/u)).toBeTruthy();
+  });
+
+  test("une action « proposer » en attente appelle POST /seance/proposer avec la salle après confirmation", async () => {
+    // Ticket #39 : « proposer dans une autre salle » via le chat passe par le même endpoint que le menu.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/chat/message")) {
+        return reponse({
+          reponse: "Je te propose une séance à Annot.",
+          action: {
+            type: "proposer",
+            seance_id: null,
+            blocage: null,
+            texte_libre: null,
+            gym_nom: "Annot",
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+          },
+        });
+      }
+      if (chemin.endsWith("/api/v1/seance/proposer")) return reponse(PROPOSITION);
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+    fireEvent.change(screen.getByLabelText("Message"), {
+      target: { value: "propose à Annot" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — proposer/u });
+    expect(appels.find((a) => a.url.endsWith("/api/v1/seance/proposer"))).toBeUndefined();
+
+    fireEvent.click(confirmer);
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/proposer"));
+      expect(appel).toBeTruthy();
+      expect(appel?.init?.method).toBe("POST");
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({ gym_nom: "Annot" });
+    });
+    expect(await screen.findByText(/Confirmée — proposer/u)).toBeTruthy();
+  });
+
+  test("un échec du chat (503) affiche le message d’erreur du serveur dans le fil", async () => {
+    // Ticket #39, scénario qui casse : pas d'échec silencieux côté chat.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      if (String(url).endsWith("/api/v1/chat/message")) {
+        return new Response(
+          JSON.stringify({ detail: "Le chatbot n'est pas configuré (pas de crédentiel Mistral)." }),
+          { status: 503, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    expect(await screen.findByText(/pas configuré/u)).toBeTruthy();
+  });
+});
+
+describe("états d’erreur de la home (ticket #34)", () => {
+  test("un échec de POST /seance/choisir affiche une erreur visible (pas d’échec silencieux)", async () => {
+    // Ticket #34 : try/catch + état d'erreur sur « choisir » — le détail de l'API doit être affiché.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/seance/choisir")) {
+        return new Response(
+          JSON.stringify({ detail: "Séance 1 inconnue ou non proposée." }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Choisir" }));
+    fireEvent.click(await screen.findByText("4x4 — palier 3", { selector: "button" }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Séance 1 inconnue");
+    // Le badge « — choisie » n'est pas posé.
+    expect(screen.queryByText(/— choisie/u)).toBeNull();
+  });
+
+  test("un échec de POST /seance/proposer (autre salle) affiche une erreur visible", async () => {
+    // Ticket #34 : try/catch + état d'erreur sur « proposerDansLaSalle ».
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/seance/proposer")) {
+        return new Response(
+          JSON.stringify({ detail: "Aucune salle enregistrée." }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Choisir" }));
+    fireEvent.change(screen.getByLabelText(/Nom de la salle/u), { target: { value: "Annot" } });
+    fireEvent.click(screen.getByText("Proposer dans cette salle"));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Aucune salle enregistrée");
+  });
 });
