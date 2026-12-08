@@ -169,3 +169,65 @@ def test_adapter_avec_texte_libre_non_reconnu_renvoie_400_avec_le_message(
 
     assert res.status_code == 400
     assert "non reconnu" in res.json()["detail"]
+
+
+def test_choisir_une_seance_inconnue_renvoie_400_pas_un_500(
+    client: TestClient, session: Session
+) -> None:
+    """Ticket #34, scénario qui casse : choisir un ``seance_id`` qui n'existe pas (ou déjà
+    choisie/écartée) doit être un 400 explicite, jamais un 500 silencieux."""
+    client.post("/api/v1/seance/proposer", json={})
+    res = client.post("/api/v1/seance/choisir", json={"seance_id": 9999})
+
+    assert res.status_code == 400
+    assert "9999" in res.json()["detail"]
+    assert session.exec(select(Seance).where(Seance.statut == "choisie")).all() == []
+
+
+def test_choisir_deux_fois_la_meme_seance_renvoie_400_la_seconde_fois(
+    client: TestClient, session: Session
+) -> None:
+    """Ticket #34, scénario qui casse : une séance déjà « choisie » n'est plus « proposee »,
+    le second choix doit échouer explicitement (400), pas repasser silencieusement."""
+    options = client.post("/api/v1/seance/proposer", json={}).json()["options"]
+    choisie = options[0]["seance_id"]
+    assert client.post("/api/v1/seance/choisir", json={"seance_id": choisie}).status_code == 200
+
+    res = client.post("/api/v1/seance/choisir", json={"seance_id": choisie})
+
+    assert res.status_code == 400
+    assert session.get(Seance, choisie).statut == "choisie"
+
+
+def test_adapter_avec_seance_inconnue_renvoie_400_pas_un_500(client: TestClient) -> None:
+    """Ticket #34, scénario qui casse : déclarer un blocage sur une séance inexistante = 400."""
+    res = client.post(
+        "/api/v1/seance/adapter", json={"seance_id": 9999, "blocage": "foule"}
+    )
+
+    assert res.status_code == 400
+    assert "9999" in res.json()["detail"]
+
+
+def test_proposer_dans_une_autre_salle_ne_touche_pas_aux_proposees_de_la_salle_du_jour(
+    client: TestClient, session: Session
+) -> None:
+    """Ticket #34 : le ménage auto des proposées non choisies est scoping « même jour + même
+    salle » — proposer à Annot ne doit PAS écarter les propositions de BlocParty."""
+    blocparty = client.post("/api/v1/seance/proposer", json={}).json()["options"]
+    ids_blocparty = {o["seance_id"] for o in blocparty}
+
+    res = client.post(
+        "/api/v1/seance/proposer",
+        json={"gym_nom": "Annot", "etat_du_jour": {"kilter_disponible": False}},
+    )
+
+    assert res.status_code == 200
+    encore_proposees = {
+        s.id for s in session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    }
+    assert ids_blocparty <= encore_proposees  # BlocParty intact
+    assert any(
+        s.gym_id != session.exec(select(Gym).where(Gym.nom == "BlocParty")).one().id
+        for s in session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    )  # les nouvelles sont bien à Annot
