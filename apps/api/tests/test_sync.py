@@ -237,7 +237,6 @@ def test_push_oblyk_indisponible_ne_bloque_pas_la_saisie_locale(
     )
 
     assert res.status_code == 200, res.text
-    print("DEBUG BODY:", res.text)
     assert res.json()["voie"] == "La Bleue"
     assert len(appels_oblyk) == 1  # le push a bien été tenté
     entrees = client.get("/api/v1/ticklist").json()
