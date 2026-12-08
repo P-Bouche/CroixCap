@@ -14,6 +14,7 @@ from db import get_sync_engine
 from db.models.gym import Gym
 from db.workflows.adapt_session import adapt_session, choisir_adaptation
 from db.workflows.propose_session import choisir_seance, propose_session, seance_du_jour
+from db.workflows.update_cycle_state import enregistrer_cr
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session
@@ -148,6 +149,55 @@ class ChoixAdaptationResponse(BaseModel):
     seance_id: int
     adaptation_choisie: str
     blocages: list[str]
+
+
+class CompteRenduRequest(BaseModel):
+    """Le CR rapide d'une séance réalisée (ticket #4) : palier, chutes, pompe par série,
+    repos réels, durée, blocages déclarés et adaptation choisie."""
+
+    seance_id: int
+    palier: str
+    chutes: int = 0
+    pompe_par_serie: list[int] = []
+    repos_reels_minutes: int | None = None
+    duree_minutes: int | None = None
+    blocages: list[str] = []
+    adaptation_choisie: str = ""
+
+
+class CompteRenduResponse(BaseModel):
+    """Le nouvel état du cycle après le CR, lisible sur le badge de la home."""
+
+    seance_id: int
+    statut: str
+    palier_avant: str
+    palier_apres: str
+    repos_allonge: bool
+    recuperation_restante_minutes: int
+
+
+@router.post(
+    "/cr",
+    operation_id="enregistrer_cr",
+    summary="Enregistre le compte rendu d'une séance réalisée et met à jour l'état du cycle",
+)
+def enregistrer_cr_seance(request: CompteRenduRequest, session: DbSession) -> CompteRenduResponse:
+    try:
+        etat = enregistrer_cr(
+            session,
+            seance_id=request.seance_id,
+            palier=request.palier,
+            chutes=request.chutes,
+            pompe_par_serie=request.pompe_par_serie,
+            repos_reels_minutes=request.repos_reels_minutes,
+            duree_minutes=request.duree_minutes,
+            blocages=request.blocages,
+            adaptation_choisie=request.adaptation_choisie,
+        )
+    except ValueError as erreur:
+        # Séance inconnue/déjà réalisée, pompe hors 0-10, récup < 48 h : 400 explicite.
+        raise HTTPException(status_code=400, detail=str(erreur)) from erreur
+    return CompteRenduResponse(**vars(etat))
 
 
 @router.post(
