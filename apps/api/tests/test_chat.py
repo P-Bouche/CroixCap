@@ -96,6 +96,36 @@ def test_le_snapshot_liste_les_dernieres_seances_realisees_avec_leur_cr(session:
     assert derniere["blocages"] == ["foule"]
 
 
+def test_snapshot_blocages_ouverts_sont_bornes_au_jour_heure_de_paris(session: Session) -> None:
+    """Ticket #50 : le filtre « blocages ouverts » est borné au jour Europe/Paris — une séance à
+    00h30 heure de Paris le 5 déc. (veille en UTC, 2026-12-04 23:30 UTC) en fait partie à 09h00
+    heure de Paris ; celle de la veille (21h00 heure de Paris le 4 déc.) non."""
+    from db.models.cycle_module import CycleModule
+
+    module = session.exec(select(CycleModule)).one()
+    veille_paris = Seance(
+        date=datetime(2026, 12, 4, 20, 0, tzinfo=UTC),  # 21:00 heure de Paris, 4 déc.
+        statut="proposee",
+        cycle_module_id=module.id,
+        gym_id=1,
+        blocages=["foule"],
+    )
+    minuit_trente_paris = Seance(
+        date=datetime(2026, 12, 4, 23, 30, tzinfo=UTC),  # 00:30 heure de Paris, 5 déc.
+        statut="proposee",
+        cycle_module_id=module.id,
+        gym_id=1,
+        blocages=["kilter_indisponible"],
+    )
+    session.add_all([veille_paris, minuit_trente_paris])
+    session.commit()
+
+    snapshot = construire_snapshot(session, maintenant=datetime(2026, 12, 5, 8, 0, tzinfo=UTC))
+
+    assert [b["seance_id"] for b in snapshot["blocages_ouverts"]] == [minuit_trente_paris.id]
+    assert snapshot["blocages_ouverts"][0]["blocages"] == ["kilter_indisponible"]
+
+
 def test_le_system_prompt_porte_les_regles_du_protocole_telles_quelles() -> None:
     assert "48 h" in SYSTEM_PROMPT
     assert "8/10" in SYSTEM_PROMPT

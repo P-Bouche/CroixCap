@@ -22,6 +22,12 @@ from sqlmodel import Session, select
 
 MAINTENANT = datetime(2026, 12, 5, 18, 0, tzinfo=UTC)
 
+# Ticket #50 : 2026-12-04 23:30 UTC = 00:30 heure de Paris le 5 décembre ; 2026-12-05 08:00 UTC =
+# 09:00 heure de Paris le 5 décembre. Entre 0h et 1h à Paris, la date UTC est la veille.
+MINUIT_TRENTE_PARIS = datetime(2026, 12, 4, 23, 30, tzinfo=UTC)  # 00:30 heure de Paris, 5 déc.
+MATIN_PARIS = datetime(2026, 12, 5, 8, 0, tzinfo=UTC)  # 09:00 heure de Paris, 5 déc.
+SOIR_VEILLE_PARIS = datetime(2026, 12, 4, 20, 0, tzinfo=UTC)  # 21:00 heure de Paris, 4 déc.
+
 
 @pytest.fixture
 def session() -> Session:
@@ -338,6 +344,69 @@ def test_modifier_le_n_max_du_profil_recalcule_le_calibrage_du_lieu(session: Ses
     option_4x4 = next(o for o in proposition.options if "4x4" in o.titre)
     assert "(7b − 2)" in option_4x4.description
     assert "7a" not in option_4x4.description
+
+
+def test_seance_proposee_a_00h30_heure_de_paris_est_retrouee_le_meme_matin(
+    session: Session,
+) -> None:
+    """Ticket #50 (critère d'acceptation) : une séance proposée à 00h30 heure de Paris (veille en
+    UTC) est retrouvée par ``seance_du_jour`` le lendemain matin à Paris — comparaison « du jour »
+    en Europe/Paris, pas en UTC."""
+    propose_session(session, maintenant=MINUIT_TRENTE_PARIS)
+
+    relue = seance_du_jour(session, maintenant=MATIN_PARIS)
+
+    assert relue.gym_nom == "BlocParty"
+    assert len(relue.options) == 3
+    assert all(o.statut == "proposee" for o in relue.options)
+
+
+def test_seance_de_la_veille_heure_de_paris_n_est_pas_du_jour(session: Session) -> None:
+    """Ticket #50 : garde-fou — une séance de la veille (heure de Paris) n'est pas « du jour »."""
+    propose_session(session, maintenant=SOIR_VEILLE_PARIS)
+
+    relue = seance_du_jour(session, maintenant=MATIN_PARIS)
+
+    assert relue.options == []
+
+
+def test_menage_du_jour_en_heure_de_paris_ecarte_les_proposees_de_00h30_le_meme_matin(
+    session: Session,
+) -> None:
+    """Ticket #50 : le ménage de ``propose_session`` écarte les propositions non choisies du même
+    jour Europe/Paris (00h30 et 09h00 à Paris = même jour, deux jours en UTC)."""
+    premiere = propose_session(session, maintenant=MINUIT_TRENTE_PARIS)
+
+    seconde = propose_session(session, maintenant=MATIN_PARIS)
+
+    ecartees = session.exec(select(Seance).where(Seance.statut == "ecartee")).all()
+    assert {s.id for s in ecartees} == {o.seance_id for o in premiere.options}
+    proposees = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    assert {s.id for s in proposees} == {o.seance_id for o in seconde.options}
+
+
+def test_choisir_ecarte_aussi_les_proposees_du_meme_jour_paris_mais_jour_utc_different(
+    session: Session,
+) -> None:
+    """Ticket #50 : ``choisir_seance`` écarte les autres propositions du même jour Europe/Paris,
+    même si leur date UTC tombe un autre jour calendaire."""
+    proposition = propose_session(session, maintenant=MINUIT_TRENTE_PARIS)
+    choisie = proposition.options[0]
+    module = session.exec(select(CycleModule).where(CycleModule.nom == "resi")).one()
+    gym = session.exec(select(Gym).where(Gym.nom == "BlocParty")).one()
+    autre = Seance(
+        date=MATIN_PARIS,  # 09:00 heure de Paris = même jour Paris, jour UTC suivant
+        statut="proposee",
+        cycle_module_id=module.id,
+        gym_id=gym.id,
+        duree_minutes=45,
+    )
+    session.add(autre)
+    session.commit()
+
+    choisir_seance(session, choisie.seance_id)
+
+    assert session.get(Seance, autre.id).statut == "ecartee"
 
 
 def test_calibrage_grade_signe_par_exercice_pas_de_constante_globale(session: Session) -> None:
