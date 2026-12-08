@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { ActionEnAttente } from "../chat";
 import { envoyerMessageChat } from "../chat";
+import { CompteRendu } from "../compte-rendu";
 import { saisirCroix } from "../api/ticklist";
 import { aujourdhui } from "../carnet-de-croix";
 import type { RootScreens, RootTexts, StarterScreenProps } from "../root-screens";
@@ -311,6 +312,21 @@ export const Home = () => {
         >
           Discuter
         </button>
+        {data && (
+          <CompteRendu
+            seanceId={
+              choix ??
+              data.options.find((o) => o.statut === "choisie")?.seance_id ??
+              data.options[0]?.seance_id ??
+              null
+            }
+            palierActuel={data.palier_actuel}
+            palierPropose={data.palier_propose}
+            onValide={() =>
+              queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] })
+            }
+          />
+        )}
       </div>
 
       {discuterOuvert && (
