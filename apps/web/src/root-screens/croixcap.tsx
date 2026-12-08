@@ -348,6 +348,11 @@ export const Home = () => {
                 </li>
               ))}
             </ul>
+            {erreur && (
+              <p role="alert" className="text-sm text-red-400">
+                {erreur}
+              </p>
+            )}
             <label className="flex flex-col gap-1 text-sm">
               Message
               <input
@@ -379,7 +384,7 @@ export const Home = () => {
         <div
           role="dialog"
           aria-modal="false"
-          aria-label="Chat"
+          aria-label="Choisir la séance"
           // Mobile : bottom-sheet ; desktop (md+) : panneau latéral fixe à droite (ADR 0002).
           className="fixed inset-x-0 bottom-0 z-10 rounded-t-2xl border border-neutral-800 bg-neutral-900 p-4 md:inset-x-auto md:inset-y-0 md:right-0 md:h-full md:w-96 md:rounded-l-2xl md:rounded-tr-none"
         >

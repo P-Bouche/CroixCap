@@ -69,7 +69,8 @@ def _client_oblyk(reponse_items: list[dict], appels: list[tuple[str, str, dict]]
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def client_avec_session() -> Iterator[tuple[TestClient, Session]]:
+    """Un client de test adossé à une SQLite en mémoire, avec la session pour lire les lignes tracées."""
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -82,8 +83,13 @@ def client() -> Iterator[TestClient]:
     app = build_app()
     app.dependency_overrides[get_session] = session_sqlite
     with TestClient(app) as test_client:
-        yield test_client
+        yield test_client, session
     session.close()
+
+
+@pytest.fixture
+def client(client_avec_session: tuple[TestClient, Session]) -> Iterator[TestClient]:
+    yield client_avec_session[0]
 
 
 @pytest.fixture
@@ -185,25 +191,6 @@ def test_export_8anu_renvoie_un_csv_importable(client: TestClient) -> None:
     # Antichronologique, croix -> RP, flash -> FL, la note contenant une virgule est quotée.
     assert lignes[1] == "2026-12-07,La Bleue,BlocParty,RP,\"après 3 essais, cool\""
     assert lignes[2] == "2026-12-06,La Verte,Annot,FL,"
-
-
-@pytest.fixture
-def client_avec_session() -> Iterator[tuple[TestClient, Session]]:
-    """Comme ``client``, mais expose la session pour lire la ligne ``Sync`` tracée."""
-    engine = create_engine(
-        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-    )
-    metadata.create_all(engine)
-    session = Session(engine)
-
-    async def session_sqlite() -> Iterator[SessionAsync]:
-        yield SessionAsync(session)
-
-    app = build_app()
-    app.dependency_overrides[get_session] = session_sqlite
-    with TestClient(app) as test_client:
-        yield test_client, session
-    session.close()
 
 
 def test_push_oblyk_indisponible_ne_bloque_pas_la_saisie_locale(
