@@ -3,7 +3,7 @@ propose 2-3 options de séance écrites dans ``Seance`` (statut « proposee »).
 
 Split lecture/écriture (ticket #34) : ``seance_du_jour`` lit l'état + les options déjà proposées
 sans rien créer (GET) ; ``propose_session`` régénère les options (POST) en écartant d'abord les
-propositions non choisies du même jour dans la même salle. Statuts d'une ``Seance`` :
+propositions non choisies du même jour (toutes salles confondues). Statuts d'une ``Seance`` :
 « proposee », « choisie », « ecartee », « realisee ».
 
 Schéma : ``état cycle + contexte salle ──> workflow ──> 2-3 propositions``. Les règles du protocole
@@ -346,9 +346,10 @@ def propose_session(
 ) -> PropositionSeance:
     """Lit l'état en base (cycle, plan macro, salle) et écrit 2-3 ``Seance`` « proposee ».
 
-    Ménage auto avant écriture : les propositions non choisies du même jour dans la même salle
-    passent au statut « ecartee ». Le workflow lit l'état en base plutôt que de le recevoir en
-    paramètre : il ne décide jamais sur un état périmé.
+    Ménage auto avant écriture : les propositions non choisies du même jour passent au statut
+    « ecartee », y compris les « zombie » d'autres salles (une seule proposition vivante par jour).
+    Le workflow lit l'état en base plutôt que de le recevoir en paramètre : il ne décide jamais
+    sur un état périmé.
     """
     maintenant = maintenant or datetime.now(UTC)
     module = _module_actif(session, maintenant)
@@ -356,7 +357,6 @@ def propose_session(
     for ancienne in session.exec(
         select(Seance).where(
             Seance.statut == "proposee",
-            Seance.gym_id == gym.id,
             *_filtre_du_jour(Seance.date, maintenant),
         )
     ).all():

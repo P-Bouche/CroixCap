@@ -26,11 +26,14 @@ def nouvelle_entree(
     return Ticklist(voie=voie, lieu=lieu, date=date, realisation=realisation, note=note)
 
 
-async def ajouter(session: AsyncSession, entree: Ticklist) -> Ticklist:
+async def ajouter(session: AsyncSession, entree: Ticklist, *, valider: bool = True) -> Ticklist:
     """Ajoute une entrée, idempotente sur la clé (voie, date) : un rejeu (push Oblyk rejoué,
     double saisie) retourne l'entrée existante sans créer de doublon — le premier enregistrement gagne.
     L'unicité est garantie par la base (UniqueConstraint) : en cas de course entre deux requêtes,
-    l'``IntegrityError`` est attrapé et l'entrée existante est retournée."""
+    l'``IntegrityError`` est attrapé et l'entrée existante est retournée.
+
+    ``valider=False`` se contente d'un flush et laisse la transaction à l'appelant (import Oblyk
+    en une seule transaction autour de la boucle)."""
     resultat = await session.execute(
         select(Ticklist).where(Ticklist.voie == entree.voie, Ticklist.date == entree.date)
     )
@@ -39,15 +42,18 @@ async def ajouter(session: AsyncSession, entree: Ticklist) -> Ticklist:
         return existante
     session.add(entree)
     try:
-        await session.commit()
+        if valider:
+            await session.commit()
+            await session.refresh(entree)
+        else:
+            await session.flush()
     except IntegrityError:
-        # Une requête concurrente a inséré la même clé entre le SELECT et le COMMIT.
+        # Une requête concurrente a inséré la même clé entre le SELECT et le COMMIT/FLUSH.
         await session.rollback()
         resultat = await session.execute(
             select(Ticklist).where(Ticklist.voie == entree.voie, Ticklist.date == entree.date)
         )
         return resultat.scalars().first()
-    await session.refresh(entree)
     return entree
 
 

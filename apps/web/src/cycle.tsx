@@ -265,6 +265,7 @@ const FormulaireProfil = ({ profil }: { profil: Profil }) => {
                       className="w-16 rounded-lg border border-neutral-700 bg-neutral-950 px-2 py-1 text-neutral-100"
                       value={note}
                       onChange={(e) => {
+                        if (e.target.value.trim() === "") return; // vider la case ne remet pas l'axe à 0
                         const valeur = Number(e.target.value);
                         if (Number.isInteger(valeur) && valeur >= 0 && valeur <= 5) {
                           setRadar({ ...radar, [domaine]: { ...axes, [axe]: valeur } });

@@ -31,6 +31,9 @@ class SessionAsync:
     async def commit(self) -> None:
         self._session.commit()
 
+    async def flush(self) -> None:
+        self._session.flush()
+
     async def refresh(self, objet: Ticklist) -> None:
         self._session.refresh(objet)
 
@@ -263,3 +266,38 @@ def test_export_8anu_d_un_carnet_vide_renvoie_lentete_seule(client: TestClient) 
 
     assert res.status_code == 200
     assert res.text.strip() == "Date,Route,Crag,Style,Notes"
+
+
+def test_import_oblyk_une_seule_transaction_autour_de_la_boucle() -> None:
+    """Ticket #52 : la boucle d'import ne commit pas par ligne — flush par ligne, un seul
+    commit après la boucle (le second commit vient de ``enregistrer``, hors boucle)."""
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    metadata.create_all(engine)
+    session = Session(engine)
+
+    class SessionComptant(SessionAsync):
+        def __init__(self, s: Session) -> None:
+            super().__init__(s)
+            self.commits = 0
+
+        async def commit(self) -> None:
+            self.commits += 1
+            await super().commit()
+
+    comptant = SessionComptant(session)
+
+    async def session_sqlite() -> Iterator[SessionAsync]:
+        yield comptant
+
+    app = build_app()
+    app.dependency_overrides[get_session] = session_sqlite
+    app.dependency_overrides[get_oblyk_client] = lambda: _client_oblyk(ASCENTS_OBLYK)
+    with TestClient(app) as client:
+        res = client.post("/api/v1/sync/oblyk/import")
+    assert res.status_code == 200, res.text
+    assert res.json() == {"importes": 2, "ignores": 0}
+    # 2 ascensions importées en UNE transaction de boucle + le commit de ``enregistrer``.
+    assert comptant.commits == 2
+    session.close()

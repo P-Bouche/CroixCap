@@ -51,7 +51,9 @@ async def importer_oblyk(session: Session, oblyk: Oblyk) -> RapportImport:
                 date=ascent.date,
                 realisation=ascent.realisation,
             ),
+            valider=False,  # une seule transaction autour de la boucle, pas un commit par ligne
         )
+    await session.commit()
     importes = len(await lister(session)) - avant
     await enregistrer(
         session,

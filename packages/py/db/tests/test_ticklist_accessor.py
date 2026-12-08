@@ -30,6 +30,8 @@ class SessionAsync:
 
     async def rollback(self) -> None:
         self._session.rollback()
+    async def flush(self) -> None:
+        self._session.flush()
 
     async def refresh(self, objet: Ticklist) -> None:
         self._session.refresh(objet)
@@ -253,3 +255,24 @@ def test_ajouter_concurrent_renvoie_lentree_existante_sans_doublon(
     assert res.id == existante.id
     assert res.realisation == "croix"  # le premier enregistrement gagne
     assert len(asyncio.run(lister(session))) == 1
+def test_ajouter_sans_validation_flush_sans_commit(session: SessionAsync) -> None:
+    """Ticket #52 : ``valider=False`` laisse la transaction à l'appelant — flush seul,
+    l'id est posé mais rien n'est commité (import Oblyk en une seule transaction)."""
+    import asyncio
+
+    class SessionComptant(SessionAsync):
+        def __init__(self, s: Session) -> None:
+            super().__init__(s)
+            self.commits = 0
+
+        async def commit(self) -> None:
+            self.commits += 1
+            await super().commit()
+
+    comptant = SessionComptant(session._session)
+    entree = nouvelle_entree(
+        voie="La Grise", lieu="Annot", date=date(2026, 12, 7), realisation="croix"
+    )
+    persistee = asyncio.run(ajouter(comptant, entree, valider=False))
+    assert persistee.id is not None  # flush : l'id est posé sans commit
+    assert comptant.commits == 0
