@@ -72,7 +72,9 @@ def _verifier_recuperation(session: Session, seance: Seance) -> None:
 def _nouveau_palier(palier_avant: str, chutes: int) -> str:
     """Règles du protocole telles quelles : sans chute le palier monte d'un cran (capé à
     « complet ») ; toute chute redescend d'un cran, immédiat, jamais en dessous de 1."""
-    if palier_avant == PALIER_COMPLET and chutes == 0:
+    # Palier capé à « complet » dans tous les cas (même avec chute), comme _palier_propose :
+    # une seule implémentation de la règle, jamais au-dessus du palier permis.
+    if palier_avant == PALIER_COMPLET:
         return PALIER_COMPLET
     # shortcut: le schéma stocke un compteur de chutes sans la série, donc toute chute est
     # traitée comme une chute en série 1-2 — le côté sûr, jamais au-dessus du palier permis.

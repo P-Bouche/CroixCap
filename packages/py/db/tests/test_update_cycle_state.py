@@ -328,3 +328,24 @@ def test_cr_au_palier_complet_sans_chute_reste_complet(session: Session) -> None
     )
 
     assert etat.palier_apres == "complet"
+
+
+def test_cr_au_palier_complet_avec_chute_reste_complet(session: Session) -> None:
+    """Revue PR #71 : « complet » est un cap dans tous les cas, comme _palier_propose —
+    une chute à « complet » ne fait pas retomber le palier à 1."""
+    module = _module_resi(session)
+    module.palier_actuel = "complet"
+    session.add(module)
+    session.commit()
+    seance = _seance_choisie_du_jour(session)
+
+    etat = enregistrer_cr(
+        session,
+        seance_id=seance.id,
+        palier="complet",
+        chutes=2,
+        pompe_par_serie=[5, 5, 5, 5],
+        maintenant=MAINTENANT,
+    )
+
+    assert etat.palier_apres == "complet"
