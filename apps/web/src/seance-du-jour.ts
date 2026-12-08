@@ -110,3 +110,28 @@ export const choisirAdaptation = (
   index: number
 ): Promise<{ seance_id: number; adaptation_choisie: string; blocages: string[] }> =>
   post("/adaptation/choisir", { seance_id: seanceId, index });
+
+const compteRenduSchema = z.object({
+  seance_id: z.number(),
+  statut: z.string(),
+  palier_avant: z.string(),
+  palier_apres: z.string(),
+  repos_allonge: z.boolean(),
+  recuperation_restante_minutes: z.number(),
+});
+
+export type CompteRenduSeance = z.infer<typeof compteRenduSchema>;
+
+/** Le CR rapide saisi (< 30 s) : palier, chutes, pompe par série, repos réels, durée. */
+export interface SaisieCR {
+  seance_id: number;
+  palier: string;
+  chutes: number;
+  pompe_par_serie: number[];
+  repos_reels_minutes: number | null;
+  duree_minutes: number | null;
+}
+
+/** Enregistre le CR d'une séance réalisée et renvoie le nouvel état du cycle (ticket #4). */
+export const enregistrerCR = (cr: SaisieCR): Promise<CompteRenduSeance> =>
+  post("/cr", cr).then((data) => compteRenduSchema.parse(data));
