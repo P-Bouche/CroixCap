@@ -423,3 +423,28 @@ def test_calibrage_grade_signe_par_exercice_pas_de_constante_globale(session: Se
     options = {o.titre: o for o in proposition.options}
     assert "(7a − 2)" in options["4x4 — palier 1"].description
     assert "(7a − 3)" in options["Volume continu"].description
+
+
+def test_salle_du_jour_la_proposee_la_plus_recente_prime_sur_la_choisie(session: Session) -> None:
+    """Ticket #51 (test de régression) : choisir à Annot le matin puis re-proposer à BlocParty
+    l'après-midi → le GET affiche la salle des propositions les plus récentes (BlocParty) et liste
+    ses options, pas la « choisie » restée à Annot."""
+    matin = MAINTENANT - timedelta(hours=4)
+    propose_session(
+        session,
+        gym_nom="Annot",
+        etat_du_jour={"kilter_disponible": False, "frequentation": "calme"},
+        maintenant=matin,
+    )
+    choisie = session.exec(
+        select(Seance).where(Seance.statut == "proposee", Seance.gym_id != None)  # noqa: E711
+    ).first()
+    choisir_seance(session, choisie.id)
+
+    propose_session(session, gym_nom="BlocParty", maintenant=MAINTENANT)
+    relue = seance_du_jour(session, maintenant=MAINTENANT)
+
+    assert relue.gym_nom == "BlocParty"
+    assert len(relue.options) == 3
+    assert all(o.statut == "proposee" for o in relue.options)
+
