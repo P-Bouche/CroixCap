@@ -209,11 +209,11 @@ def test_adapter_avec_seance_inconnue_renvoie_400_pas_un_500(client: TestClient)
     assert "9999" in res.json()["detail"]
 
 
-def test_proposer_dans_une_autre_salle_ne_touche_pas_aux_proposees_de_la_salle_du_jour(
+def test_proposer_dans_une_autre_salle_ecarte_les_zombie_de_la_salle_du_jour(
     client: TestClient, session: Session
 ) -> None:
-    """Ticket #34 : le ménage auto des proposées non choisies est scoping « même jour + même
-    salle » — proposer à Annot ne doit PAS écarter les propositions de BlocParty."""
+    """Ticket #52 : le ménage auto des proposées non choisies est scoping « même jour » tout court —
+    proposer à Annot écarte aussi les « zombie » restées proposées à BlocParty le même jour."""
     blocparty = client.post("/api/v1/seance/proposer", json={}).json()["options"]
     ids_blocparty = {o["seance_id"] for o in blocparty}
 
@@ -223,10 +223,12 @@ def test_proposer_dans_une_autre_salle_ne_touche_pas_aux_proposees_de_la_salle_d
     )
 
     assert res.status_code == 200
+    ecartees = {s.id for s in session.exec(select(Seance).where(Seance.statut == "ecartee")).all()}
+    assert ids_blocparty <= ecartees  # les zombie de BlocParty sont écartées
     encore_proposees = {
         s.id for s in session.exec(select(Seance).where(Seance.statut == "proposee")).all()
     }
-    assert ids_blocparty <= encore_proposees  # BlocParty intact
+    assert not (ids_blocparty & encore_proposees)
     assert any(
         s.gym_id != session.exec(select(Gym).where(Gym.nom == "BlocParty")).one().id
         for s in session.exec(select(Seance).where(Seance.statut == "proposee")).all()

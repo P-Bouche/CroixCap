@@ -448,3 +448,16 @@ def test_salle_du_jour_la_proposee_la_plus_recente_prime_sur_la_choisie(session:
     assert len(relue.options) == 3
     assert all(o.statut == "proposee" for o in relue.options)
 
+def test_propose_session_ecarte_aussi_les_proposees_zombie_des_autres_salles_du_jour(
+    session: Session,
+) -> None:
+    """Ticket #52 : une proposition non choisie d'une AUTRE salle le même jour est « zombie » :
+    le ménage de ``propose_session`` l'écarte aussi, pas seulement la salle du jour."""
+    premiere = propose_session(session, maintenant=MAINTENANT)
+
+    seconde = propose_session(session, gym_nom="Salle Zombie", maintenant=MAINTENANT)
+
+    ecartees = session.exec(select(Seance).where(Seance.statut == "ecartee")).all()
+    assert {s.id for s in ecartees} == {o.seance_id for o in premiere.options}
+    proposees = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
+    assert {s.id for s in proposees} == {o.seance_id for o in seconde.options}

@@ -63,6 +63,8 @@ def post_message_chat(request: MessageChat, session: Session = Depends(session_d
         raise HTTPException(
             status_code=503, detail="Le chatbot n'est pas configuré (pas de crédentiel Mistral)."
         ) from erreur
+    except ValueError as erreur:
+        raise HTTPException(status_code=400, detail=str(erreur)) from erreur
     except Exception as erreur:
         raise HTTPException(
             status_code=502, detail="Le chatbot a échoué à répondre."

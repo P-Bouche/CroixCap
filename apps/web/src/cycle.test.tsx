@@ -144,3 +144,28 @@ describe("CycleEtProfil", () => {
     });
   });
 });
+
+describe("CycleEtProfil — correctif audit #52", () => {
+  test("vider une case radar ne remet pas l'axe à 0 (saisie vide ignorée)", async () => {
+    const appels: { url: string; init?: RequestInit }[] = [];
+    spyOn(globalThis, "fetch").mockImplementation(
+      (async (url: RequestInfo | URL, init?: RequestInit) => {
+        appels.push({ url: String(url), init });
+        return reponseJson(OVERVIEW);
+      }) as typeof fetch
+    );
+
+    rendre();
+    await screen.findByText("Cycle resi nov.–déc. 2026");
+
+    fireEvent.change(screen.getByLabelText("force_maximale"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enregistrer le profil" }));
+
+    await waitFor(() => {
+      const post = appels.find((a) => a.init?.method === "POST");
+      const body = JSON.parse(String(post?.init?.body)) as Record<string, unknown>;
+      // La case vidée est ignorée : l'axe garde sa valeur d'origine (3), pas 0.
+      expect((body.radar as typeof RADAR).Physique.force_maximale).toBe(3);
+    });
+  });
+});

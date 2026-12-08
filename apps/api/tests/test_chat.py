@@ -7,7 +7,7 @@ peut contenir une action en attente (transitoire, jamais persistée avant confir
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from api.chat import SYSTEM_PROMPT, construire_snapshot, repondre_chat
@@ -351,3 +351,68 @@ def test_post_chat_message_renvoie_503_quand_mistral_n_est_pas_configure(
 
     assert res.status_code == 503
     assert "pas configuré" in res.json()["detail"]
+
+
+def test_le_snapshot_filtre_les_blocages_ouverts_a_la_date_du_jour(session: Session) -> None:
+    """Ticket #52 : « blocages ouverts » = séances proposee/choisie DU JOUR uniquement ;
+    une séance d'hier avec blocage n'apparaît pas dans le snapshot."""
+    from db.models.cycle_module import CycleModule
+
+    module = session.exec(select(CycleModule)).one()
+    session.add(
+        Seance(
+            date=MAINTENANT - timedelta(days=1),
+            statut="choisie",
+            cycle_module_id=module.id,
+            gym_id=1,
+            palier="1",
+            blocages=["foule"],
+        )
+    )
+    session.add(
+        Seance(
+            date=MAINTENANT,
+            statut="proposee",
+            cycle_module_id=module.id,
+            gym_id=1,
+            palier="1",
+            blocages=["fatigue"],
+        )
+    )
+    session.commit()
+
+    snapshot = construire_snapshot(session, maintenant=MAINTENANT)
+
+    assert [b["blocages"] for b in snapshot["blocages_ouverts"]] == [["fatigue"]]
+
+
+def test_post_chat_message_renvoie_400_quand_le_workflow_leve_valueerror(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #52 : un ValueError du workflow (donnée invalide) renvoie 400 avec le détail,
+    avant le 502 générique — comme seance.py."""
+
+    def _value_error(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise ValueError("donnée invalide")
+
+    monkeypatch.setattr("api.routers.api.v1.chat.repondre_chat", _value_error)
+
+    res = client.post("/api/v1/chat/message", json={"message": "hello"})
+
+    assert res.status_code == 400
+    assert "donnée invalide" in res.json()["detail"]
+
+
+def test_post_chat_message_renvoie_502_pour_une_erreur_inattendue(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #52 : toute autre erreur retombe sur le 502 générique."""
+
+    def _boom(*args, **kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr("api.routers.api.v1.chat.repondre_chat", _boom)
+
+    res = client.post("/api/v1/chat/message", json={"message": "hello"})
+
+    assert res.status_code == 502

@@ -2,7 +2,7 @@
 
 ``GET /api/v1/seance/du-jour`` lit l'état du cycle + les options déjà proposées aujourd'hui dans la
 salle du jour (repli : salle seed) sans rien créer. ``POST /api/v1/seance/proposer`` fait tourner le
-workflow ``propose_session`` (ménage auto des proposées non choisies du même jour/même salle) ;
+workflow ``propose_session`` (ménage auto des proposées non choisies du même jour, toutes salles) ;
 une salle non enregistrée est créée à la volée. ``POST /api/v1/seance/choisir`` pose « choisie »
 sur la proposition retenue et « ecartee » sur les autres.
 """
