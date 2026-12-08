@@ -401,6 +401,11 @@ export const Home = () => {
                 </li>
               ))}
             </ul>
+            {erreur && (
+              <p role="alert" className="text-sm text-red-400">
+                {erreur}
+              </p>
+            )}
             <fieldset className="flex flex-col gap-2 rounded-xl border border-neutral-800 p-3">
               <legend className="px-1 text-sm font-semibold">
                 Séance dans une autre salle
@@ -485,11 +490,6 @@ export const Home = () => {
                 >
                   Déclarer
                 </button>
-                {erreur && (
-                  <p role="alert" className="text-sm text-red-400">
-                    {erreur}
-                  </p>
-                )}
                 {propositionBlocage && (
                   <ul className="flex flex-col gap-2" aria-label="Adaptations proposées">
                     {propositionBlocage.adaptations.map((adaptation, index) => (

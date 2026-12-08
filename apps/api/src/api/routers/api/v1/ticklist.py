@@ -72,6 +72,8 @@ async def creer(
             await enregistrer(
                 session, service="oblyk", mode="auto", statut="erreur", details={"erreur": "push Oblyk indisponible"}
             )
+    # enregistrer() committe et expire l'entrée : sans refresh, la sérialisation de la réponse est vide.
+    await session.refresh(entree)
     return entree
 
 
