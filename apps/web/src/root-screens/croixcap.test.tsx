@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { Home } from "./croixcap";
 
@@ -536,6 +536,53 @@ describe("chatbot ancré (ticket #39)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
 
     expect(await screen.findByText(/pas configuré/u)).toBeTruthy();
+  });
+
+  test("un échec de confirmation d'action chat affiche une erreur visible (role=alert) dans la dialog Discuter", async () => {
+    // Ticket #57 (revue du front audit, finding PR #63) : si la confirmation par tap d'une action
+    // en attente échoue (ex. POST /seance/choisir en 400), l'erreur doit être visible DANS la
+    // dialog « Discuter » (role=alert avec le détail de l'API) — pas d'échec silencieux — et
+    // l'action ne doit PAS passer « Confirmée ». Échoue si on retire l'alerte de la dialog chat.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/chat/message")) {
+        return reponse({
+          reponse: "Je te propose le 4x4 — palier 3.",
+          action: {
+            type: "choisir",
+            seance_id: 1,
+            blocage: null,
+            texte_libre: null,
+            gym_nom: null,
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+          },
+        });
+      }
+      if (chemin.endsWith("/api/v1/seance/choisir")) {
+        return new Response(
+          JSON.stringify({ detail: "Séance 1 inconnue ou non proposée." }),
+          { status: 400, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "choisis pour moi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — choisir/u });
+    fireEvent.click(confirmer);
+
+    // L'alerte est rendue dans la dialog « Discuter » elle-même, avec le détail renvoyé par l'API.
+    const dialog = screen.getByRole("dialog", { name: "Chat" });
+    const alerte = await within(dialog).findByRole("alert");
+    expect(alerte.textContent).toContain("Séance 1 inconnue");
   });
 });
 
