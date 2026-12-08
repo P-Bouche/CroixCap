@@ -22,7 +22,7 @@ from sqlmodel import Session, select
 from db.models.exercise_db import ExerciseDB
 from db.models.gym import Gym
 from db.models.seance import Seance
-from db.workflows.propose_session import _module_actif, seance_du_jour
+from db.workflows.propose_session import _filtre_du_jour, _module_actif, seance_du_jour
 
 MODELE_CHAT = "mistral-small-latest"
 
@@ -85,7 +85,12 @@ def construire_snapshot(session: Session, maintenant: datetime | None = None) ->
     proposition = seance_du_jour(session, maintenant)
     seances_du_jour = session.exec(
         select(Seance)
-        .where(Seance.cycle_module_id == module.id, Seance.statut.in_(["proposee", "choisie"]))
+        # Ticket #50 : « du jour » en heure de Paris (la variable porte enfin son nom).
+        .where(
+            Seance.cycle_module_id == module.id,
+            Seance.statut.in_(["proposee", "choisie"]),
+            *_filtre_du_jour(Seance.date, maintenant),
+        )
         .order_by(Seance.id.desc())
     ).all()
     dernieres = session.exec(

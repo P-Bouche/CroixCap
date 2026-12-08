@@ -14,10 +14,10 @@ rouges.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import func
 from sqlmodel import Session, select
 
 from ..models.cycle_module import CycleModule
@@ -30,6 +30,26 @@ from ..models.seance import Seance
 RECUPERATION_MIN_HEURES = 48
 SEUIL_POMPE_ALERTE = 8  # pompe notée 0-10 ; à 8/10 et au-delà, repos allongé
 PALIER_COMPLET = "complet"
+
+PARIS = ZoneInfo("Europe/Paris")
+
+
+def limites_jour_paris(reference: datetime) -> tuple[datetime, datetime]:
+    """Bornes [début, fin[ en UTC du jour calendaire Europe/Paris de ``reference`` (ticket #50 :
+    les comparaisons « du jour » se font en heure de Paris, pas en UTC — entre 0h et 1h du matin,
+    la date UTC est la veille). Une date naive est lue comme de l'UTC, comme partout ailleurs."""
+    if reference.tzinfo is None:
+        reference = reference.replace(tzinfo=UTC)
+    jour = reference.astimezone(PARIS).date()
+    debut = datetime.combine(jour, time.min, tzinfo=PARIS).astimezone(UTC)
+    return debut, debut + timedelta(days=1)
+
+
+def _filtre_du_jour(colonne: Any, reference: datetime) -> tuple[Any, Any]:
+    """Prédicat « même jour Europe/Paris que ``reference`` » sur une colonne date, par plage UTC
+    (portable SQLite/Postgres, contrairement à ``func.date`` qui travaille en UTC)."""
+    debut, fin = limites_jour_paris(reference)
+    return colonne >= debut, colonne < fin
 
 # Noms des exercices ExerciseDB (seed « protocole perso") qui ancrent les propositions.
 ECHAUFFEMENT = "Échauffement technique"
@@ -230,17 +250,16 @@ def _options(
 
 def _seance_du_jour_row(session: Session, maintenant: datetime) -> Seance | None:
     """La séance du jour : la « choisie » du jour, sinon la dernière « proposee » du jour."""
-    jour = func.date(maintenant)
     choisie = session.exec(
         select(Seance)
-        .where(func.date(Seance.date) == jour, Seance.statut == "choisie")
+        .where(*_filtre_du_jour(Seance.date, maintenant), Seance.statut == "choisie")
         .order_by(Seance.id.desc())
     ).first()
     if choisie is not None:
         return choisie
     return session.exec(
         select(Seance)
-        .where(func.date(Seance.date) == jour, Seance.statut == "proposee")
+        .where(*_filtre_du_jour(Seance.date, maintenant), Seance.statut == "proposee")
         .order_by(Seance.id.desc())
     ).first()
 
@@ -275,7 +294,7 @@ def _options_du_jour(
     seances = session.exec(
         select(Seance)
         .where(
-            func.date(Seance.date) == func.date(maintenant),
+            *_filtre_du_jour(Seance.date, maintenant),
             Seance.gym_id == gym.id,
             Seance.statut.in_(["proposee", "choisie"]),
         )
@@ -340,7 +359,7 @@ def propose_session(
         select(Seance).where(
             Seance.statut == "proposee",
             Seance.gym_id == gym.id,
-            func.date(Seance.date) == func.date(maintenant),
+            *_filtre_du_jour(Seance.date, maintenant),
         )
     ).all():
         ancienne.statut = "ecartee"
@@ -399,7 +418,7 @@ def choisir_seance(session: Session, seance_id: int) -> Seance:
             Seance.statut == "proposee",
             Seance.gym_id == choisie.gym_id,
             Seance.id != choisie.id,
-            func.date(Seance.date) == func.date(choisie.date),
+            *_filtre_du_jour(Seance.date, choisie.date),
         )
     ).all()
     for autre in autres:
