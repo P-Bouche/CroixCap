@@ -12,8 +12,8 @@ import pytest
 from db import metadata
 from db.accessors.ticklist import ajouter, lister, nouvelle_entree
 from db.models.ticklist import Ticklist
-from sqlalchemy import create_engine
-from sqlmodel import Session
+from sqlalchemy import UniqueConstraint, create_engine, insert
+from sqlmodel import Session, select
 
 
 class SessionAsync:
@@ -27,6 +27,9 @@ class SessionAsync:
 
     async def commit(self) -> None:
         self._session.commit()
+
+    async def rollback(self) -> None:
+        self._session.rollback()
 
     async def refresh(self, objet: Ticklist) -> None:
         self._session.refresh(objet)
@@ -176,3 +179,77 @@ def test_ajouter_distinct_si_la_date_differente(session: SessionAsync) -> None:
 
     entrees = asyncio.run(scenario())
     assert len(entrees) == 2
+
+
+def test_le_schema_impose_voie_plus_date_uniques() -> None:
+    """Ticket #49 : la clé d'idempotence (voie, date) est une contrainte d'unicité base,
+    pas seulement une vérification applicative."""
+    contraintes = {
+        tuple(c.columns.keys())
+        for c in metadata.tables["ticklist"].constraints
+        if isinstance(c, UniqueConstraint)
+    }
+    assert ("voie", "date") in contraintes
+
+
+def test_deux_inserts_directs_de_la_meme_cle_levent_une_integrity_error(
+    session: SessionAsync,
+) -> None:
+    """Ticket #49 : sans passer par l'accessor, la base elle-même refuse le doublon."""
+    from sqlalchemy.exc import IntegrityError
+
+    valeurs = {
+        "voie": "La Bleu",
+        "lieu": "BlocParty",
+        "date": date(2026, 12, 7),
+        "realisation": "croix",
+    }
+    session._session.execute(insert(Ticklist).values(**valeurs))
+    session._session.commit()
+    with pytest.raises(IntegrityError):
+        session._session.execute(insert(Ticklist).values(**valeurs))
+        session._session.commit()
+
+
+def test_ajouter_concurrent_renvoie_lentree_existante_sans_doublon(
+    session: SessionAsync, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #49 : deux requêtes concurrentes sur la même clé (voie, date) — la fenêtre
+    de course est simulée (le SELECT ne voit pas la ligne insérée entre-temps) ; la
+    contrainte base lève ``IntegrityError``, ``ajouter`` l'attrape et retourne l'entrée
+    existante : une seule ligne, le premier enregistrement gagne."""
+    import asyncio
+
+    import db.accessors.ticklist as accessor
+
+    session._session.execute(
+        insert(Ticklist).values(
+            voie="La Bleu",
+            lieu="BlocParty",
+            date=date(2026, 12, 7),
+            realisation="croix",
+        )
+    )
+    session._session.commit()
+    existante = session._session.execute(
+        select(Ticklist).where(Ticklist.voie == "La Bleu")
+    ).scalars().first()
+
+    vrai_select = accessor.select
+    appels = 0
+
+    def select_aveugle(*args, **kwargs):  # type: ignore[no-untyped-def]
+        nonlocal appels
+        appels += 1
+        if appels == 1:
+            return vrai_select(Ticklist).where(Ticklist.voie == "__aucune__")
+        return vrai_select(*args, **kwargs)
+
+    monkeypatch.setattr(accessor, "select", select_aveugle)
+    entree = nouvelle_entree(
+        voie="La Bleu", lieu="BlocParty", date=date(2026, 12, 7), realisation="flash"
+    )
+    res = asyncio.run(ajouter(session, entree))
+    assert res.id == existante.id
+    assert res.realisation == "croix"  # le premier enregistrement gagne
+    assert len(asyncio.run(lister(session))) == 1

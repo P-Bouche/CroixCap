@@ -49,3 +49,10 @@ def test_every_revision_id_fits_the_alembic_version_column() -> None:
     # migration body has already run.
     too_long = [revision.revision for revision in _script().walk_revisions() if len(revision.revision) > 32]
     assert not too_long, f"ids longer than alembic_version.version_num's 32 characters: {too_long}"
+
+
+def test_les_contraintes_d_unicite_du_ticket_49_sont_migrees() -> None:
+    # Ticket #49 : unicité base (voie, date) sur ticklist et service unique sur sync.
+    sql = _upgrade_sql()
+    assert "ADD CONSTRAINT uq_ticklist_voie_date UNIQUE (voie, date)" in sql
+    assert "ADD CONSTRAINT uq_sync_service UNIQUE (service)" in sql
