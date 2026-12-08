@@ -15,4 +15,6 @@ Contraintes : jamais de commit sur master ou integration/* ; branche ticket/NN-<
 Tests : db = `bash tools/uv.sh run --directory packages/py/db --with pytest pytest tests/ -q` ; api = `bash tools/uv.sh run --directory apps/api --with pytest pytest tests/ -q` ; web = `cd apps/web && bun test --preload ./src/test/setup.js`. Les échecs préexistants (test_db_engine async, pg/otel) sont connus : ne les "corrige" pas, signale-les.
 
 Rapport final : branche, commits, tests exécutés + résultats, flags/risques (shortcut: ... si raccourci assumé).
+
+PR obligatoire en fin de ticket, avec un body structuré (PROCESS.md §2) : ## Ticket (Closes #N) / ## Ce qui a été fait / ## Fichiers touchés / ## Tests (résultats copiés) / ## Limites. Ne pas ouvrir de PR avec un body minimal.
 """

@@ -59,6 +59,15 @@ L'application est alors disponible sur l'URL affichée par `mistral dev` (par d�
 
 - La gateway Mistral lit `MISTRAL_API_KEY` dans l'environnement du **shell**, pas dans le `.env` du repo (réservé aux apps). Faire `mistral login` une fois, ou `export MISTRAL_API_KEY=...` avant `mistral dev`, sinon les appels proxyés vers l'API Mistral échouent avec « Could not work out which organisation ».
 - En dev local, le seed n'est pas appliqué automatiquement (seulement via `python -m cli pre-start` sur Mistral Apps) : sur une base neuve, l'appliquer une fois.
+- `mistral dev` exige **Docker** (base Postgres) : si `docker info` échoue, le lancement plante — démarrer Docker d'abord. Le panneau Ports de VS Code peut afficher des entrées « Auto Forwarded » fantômes (ports internes de VS Code), sans lien avec l'app.
+
+**Gotchas agents** (rétro 2026-12-08) :
+
+- `gh pr edit` est cassé (bug GraphQL « Projects classic deprecated ») : modifier un body de PR via `jq -n --rawfile b body.md '{body: $b}' | gh api -X PATCH repos/P-Bouche/CroixCap/pulls/<n> --input -`.
+- Ne jamais mettre de backticks dans une chaîne passée à `gh --body "..."` (substitution de commande par le shell) : toujours `--body-file` avec heredoc quoté (`<<'EOF'`).
+- Le hook `commit-msg` refuse `#` dans le scope et un sujet > 72 caractères.
+- Ne jamais squash-merger une PR de branche de travail tant que d'autres PR s'appuient dessus (leurs branches restent en conflit) : merge commit obligatoire, squash réservé à integration→master.
+- Protection de branche à activer côté GitHub : « require pull request review before merging » sur `master` et `integration/*` (gate revue humaine PROCESS.md §3.3).
 
 ## Vérifier que tout fonctionne
 
