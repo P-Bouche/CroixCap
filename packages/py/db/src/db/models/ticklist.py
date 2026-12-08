@@ -2,11 +2,14 @@
 
 from datetime import date
 
+from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
 class Ticklist(SQLModel, table=True):
     __tablename__ = "ticklist"
+    # Ticket #49 : la clé d'idempotence (voie, date) est garantie par la base.
+    __table_args__ = (UniqueConstraint("voie", "date", name="uq_ticklist_voie_date"),)
 
     id: int | None = Field(default=None, primary_key=True)
     voie: str

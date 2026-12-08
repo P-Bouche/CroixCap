@@ -11,7 +11,7 @@ class Sync(SQLModel, table=True):
     __tablename__ = "sync"
 
     id: int | None = Field(default=None, primary_key=True)
-    service: str  # oblyk | 8a.nu
+    service: str = Field(unique=True)  # oblyk | 8a.nu — une seule ligne par service (ticket #49)
     mode: str  # auto | manuel
     dernier_sync_at: datetime | None = Field(default=None)
     statut: str = "ok"
