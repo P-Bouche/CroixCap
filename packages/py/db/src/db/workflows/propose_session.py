@@ -249,18 +249,16 @@ def _options(
 
 
 def _seance_du_jour_row(session: Session, maintenant: datetime) -> Seance | None:
-    """La séance du jour : la « choisie » du jour, sinon la dernière « proposee » du jour."""
-    choisie = session.exec(
-        select(Seance)
-        .where(*_filtre_du_jour(Seance.date, maintenant), Seance.statut == "choisie")
-        .order_by(Seance.id.desc())
-    ).first()
-    if choisie is not None:
-        return choisie
+    """La séance du jour : la plus récente (« choisie » ou « proposee ») du jour — la « proposee »
+    la plus récente prime sur la « choisie » (ticket #51 : choisir ailleurs puis re-proposer ailleurs
+    fait passer la salle du jour à la nouvelle salle). Jour calendaire en heure de Paris (#50)."""
     return session.exec(
         select(Seance)
-        .where(*_filtre_du_jour(Seance.date, maintenant), Seance.statut == "proposee")
-        .order_by(Seance.id.desc())
+        .where(
+            *_filtre_du_jour(Seance.date, maintenant),
+            Seance.statut.in_(["proposee", "choisie"]),
+        )
+        .order_by(Seance.date.desc(), Seance.id.desc())
     ).first()
 
 
