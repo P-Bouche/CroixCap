@@ -586,6 +586,118 @@ describe("chatbot ancré (ticket #39)", () => {
   });
 });
 
+describe("échec de confirmation d’une action chat (ticket #67)", () => {
+  // Sur échec de l’écriture (400), le bouton ne doit PAS passer « Confirmée » :
+  // l’alerte reste visible et l’action reste re-confirmable.
+  const casEchec: Array<{
+    type: string;
+    action: Record<string, unknown>;
+    chemin: string;
+    detail: string;
+  }> = [
+    {
+      type: "choisir",
+      action: {
+        type: "choisir",
+        seance_id: 1,
+        blocage: null,
+        texte_libre: null,
+        gym_nom: null,
+        voie: null,
+        lieu: null,
+        realisation: null,
+        note: null,
+      },
+      chemin: "/api/v1/seance/choisir",
+      detail: "Séance 1 inconnue ou non proposée.",
+    },
+    {
+      type: "blocage",
+      action: {
+        type: "blocage",
+        seance_id: 1,
+        blocage: "kilter_indisponible",
+        texte_libre: null,
+        gym_nom: null,
+        voie: null,
+        lieu: null,
+        realisation: null,
+        note: null,
+      },
+      chemin: "/api/v1/seance/adapter",
+      detail: "Blocage non reconnu.",
+    },
+    {
+      type: "proposer",
+      action: {
+        type: "proposer",
+        seance_id: null,
+        blocage: null,
+        texte_libre: null,
+        gym_nom: "Annot",
+        voie: null,
+        lieu: null,
+        realisation: null,
+        note: null,
+      },
+      chemin: "/api/v1/seance/proposer",
+      detail: "Aucune salle enregistrée.",
+    },
+    {
+      type: "croix",
+      action: {
+        type: "croix",
+        seance_id: null,
+        blocage: null,
+        texte_libre: null,
+        gym_nom: null,
+        voie: "La Bleue",
+        lieu: "BlocParty",
+        realisation: "croix",
+        note: "",
+      },
+      chemin: "/api/v1/ticklist",
+      detail: "La croix n’a pas pu être enregistrée.",
+    },
+  ];
+
+  for (const cas of casEchec) {
+    test(`« ${cas.type} » en échec (400) : alerte visible ET bouton PAS « Confirmée »`, async () => {
+      globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+        appels.push({ url: String(url), init });
+        const chemin = String(url);
+        if (chemin.endsWith("/api/v1/chat/message")) {
+          return reponse({ reponse: "Réponse du chatbot.", action: cas.action });
+        }
+        if (chemin.endsWith(cas.chemin)) {
+          return new Response(JSON.stringify({ detail: cas.detail }), {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return reponse(PROPOSITION);
+      }) as unknown as typeof fetch;
+
+      renderHome();
+      fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
+      fireEvent.change(screen.getByLabelText("Message"), { target: { value: "go" } });
+      fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+      const confirmer = await screen.findByRole("button", { name: `Confirmer — ${cas.type}` });
+      fireEvent.click(confirmer);
+
+      const dialog = screen.getByRole("dialog", { name: "Chat" });
+      const alerte = await within(dialog).findByRole("alert");
+      expect(alerte.textContent).toContain(cas.detail);
+      // Ticket #67 : l'échec ne doit pas marquer le message « confirmee ».
+      expect(within(dialog).queryByRole("button", { name: `Confirmée — ${cas.type}` })).toBeNull();
+      expect(
+        within(dialog).getByRole("button", { name: `Confirmer — ${cas.type}` })
+      ).toBeTruthy();
+    });
+  }
+});
+
 describe("états d’erreur de la home (ticket #34)", () => {
   test("un échec de POST /seance/choisir affiche une erreur visible (pas d’échec silencieux)", async () => {
     // Ticket #34 : try/catch + état d'erreur sur « choisir » — le détail de l'API doit être affiché.
