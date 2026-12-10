@@ -342,8 +342,10 @@ describe("adaptation d’un blocage, contextuelle à la salle", () => {
       });
     });
 
+    // Le bloc d'ajustement est rendu sous la carte ET dans la sheet : on cible la sheet ouverte.
+    const dialog = screen.getByRole("dialog");
     fireEvent.click(
-      await screen.findByText("Bloc Kilter → Lecture de voie", { selector: "button" })
+      await within(dialog).findByText("Bloc Kilter → Lecture de voie", { selector: "button" })
     );
 
     await waitFor(() => {
@@ -351,7 +353,8 @@ describe("adaptation d’un blocage, contextuelle à la salle", () => {
       expect(appel).toBeTruthy();
       expect(JSON.parse(String(appel?.init?.body))).toEqual({ seance_id: 1, index: 0 });
     });
-    expect(await screen.findByText(/— choisie/u)).toBeTruthy();
+    // Le badge « — choisie » est posé (carte et sheet peuvent tous deux l'afficher).
+    expect((await screen.findAllByText(/— choisie/u)).length).toBeGreaterThan(0);
   });
 
   test("déclaration en texte libre dans le chat", async () => {
