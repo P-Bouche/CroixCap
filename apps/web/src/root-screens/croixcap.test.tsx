@@ -664,3 +664,97 @@ describe("états d’erreur de la home (ticket #34)", () => {
     expect(screen.getByRole("alert").textContent).toContain("Aucune salle enregistrée");
   });
 });
+
+describe("vague 2 (#76) — intentions forme et salle du champ texte", () => {
+  test("une action « forme » confirmée appelle POST /seance/adapter avec niveau_fatigue et affiche les adaptations sous la carte", async () => {
+    // Contrat PRODUCT.md (intention 1) : la carte s'ajuste et montre ce qu'elle a changé.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/chat/message")) {
+        return reponse({
+          reponse: "OK, on réduit le volume — tu es à 4/5.",
+          action: {
+            type: "forme",
+            seance_id: 1,
+            blocage: null,
+            texte_libre: null,
+            gym_nom: null,
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+            niveau_fatigue: 4,
+          },
+        });
+      }
+      if (chemin.endsWith("/api/v1/seance/adapter")) return reponse(PROPOSITION_ADAPTATION);
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.change(await screen.findByLabelText("Message"), {
+      target: { value: "je suis crevé" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — forme/u });
+    fireEvent.click(confirmer);
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/adapter"));
+      expect(appel).toBeTruthy();
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({ seance_id: 1, niveau_fatigue: 4 });
+    });
+    // Effet visible sur la carte : le bloc d'ajustement est rendu sous la carte.
+    expect(await screen.findByLabelText("Ajustement proposé sur la carte")).toBeTruthy();
+    expect(screen.getByText(/une seule variable change/u)).toBeTruthy();
+  });
+
+  test("une action « proposer » vers une salle inconnue relaie les questions_salle dans le fil sans créer la salle", async () => {
+    // Contrat PRODUCT.md (intention 2) : salle inconnue → 2-3 questions ciblées, profil construit après.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/chat/message")) {
+        return reponse({
+          reponse: "Je te prépare une séance à Annot.",
+          action: {
+            type: "proposer",
+            seance_id: null,
+            blocage: null,
+            texte_libre: null,
+            gym_nom: "Annot",
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+            niveau_fatigue: null,
+          },
+        });
+      }
+      if (chemin.endsWith("/api/v1/seance/proposer")) {
+        return reponse({ ...PROPOSITION, gym_nom: "Annot", options: [], questions_salle: [
+          "Fréquentation de la salle en ce moment : calme, modérée ou pleine ?",
+          "Le Kilter (ou le panneau motorisé) est-il disponible ?",
+          "Des sections sont-elles fermées aujourd'hui ?",
+        ] });
+      }
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.change(await screen.findByLabelText("Message"), {
+      target: { value: "je vais à Annot ce soir" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — proposer/u });
+    fireEvent.click(confirmer);
+
+    // Les 3 questions sont relayées dans le transcript (couche texte) sans création de salle.
+    expect(await screen.findByText(/Salle « Annot » inconnue — 3 questions/u)).toBeTruthy();
+    const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/proposer"));
+    expect(JSON.parse(String(appel?.init?.body))).toEqual({ gym_nom: "Annot" });
+  });
+});

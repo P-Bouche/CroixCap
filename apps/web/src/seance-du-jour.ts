@@ -28,6 +28,8 @@ const seanceDuJourSchema = z.object({
   repos_allonge: z.boolean(),
   blocages_suggeres: z.array(z.string()),
   options: z.array(optionSchema),
+  // Vague 2 (#76) : salle inconnue → 2-3 questions ciblées avant création du profil de salle.
+  questions_salle: z.array(z.string()).default([]),
 });
 
 export type SeanceDuJour = z.infer<typeof seanceDuJourSchema>;

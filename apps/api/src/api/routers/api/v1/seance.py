@@ -55,6 +55,8 @@ class SeanceDuJourResponse(BaseModel):
     repos_allonge: bool
     blocages_suggeres: list[str]
     options: list[OptionSeanceDTO]
+    # Vague 2 (#76) : salle inconnue sans état du jour → questions ciblées avant création du profil.
+    questions_salle: list[str] = []
 
 
 class ChoixRequest(BaseModel):
@@ -76,6 +78,7 @@ def _to_dto(proposition) -> SeanceDuJourResponse:
         repos_allonge=proposition.repos_allonge,
         blocages_suggeres=proposition.blocages_suggeres,
         options=[OptionSeanceDTO(**vars(option)) for option in proposition.options],
+        questions_salle=list(getattr(proposition, "questions_salle", [])),
     )
 
 

@@ -10,7 +10,8 @@ import { erreurHttp } from "./api/erreur";
 import { env } from "./env";
 
 const actionEnAttenteSchema = z.object({
-  type: z.enum(["choisir", "blocage", "proposer", "croix"]),
+  // Vague 2 (#76) : « forme » = intention 1 (niveau d'effort 1-5) ; les intentions 3-4 arrivent en Vague 3.
+  type: z.enum(["choisir", "blocage", "proposer", "forme", "croix"]),
   seance_id: z.number().nullable(),
   blocage: z.string().nullable(),
   texte_libre: z.string().nullable(),
@@ -19,6 +20,8 @@ const actionEnAttenteSchema = z.object({
   lieu: z.string().nullable(),
   realisation: z.string().nullable(),
   note: z.string().nullable(),
+  // Vague 2 (#76) : présent côté API, tolérant aux réponses sans action « forme ».
+  niveau_fatigue: z.number().nullish(),
 });
 
 const reponseChatSchema = z.object({

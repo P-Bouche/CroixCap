@@ -130,8 +130,31 @@ export const Home = () => {
       } else if (action.type === "blocage") {
         await declarerBlocage(action.blocage ?? undefined, action.texte_libre ?? undefined);
       } else if (action.type === "proposer") {
-        await proposerSeance(action.gym_nom ? { gym_nom: action.gym_nom } : {});
+        // Vague 2 (#76), intention salle : une salle inconnue renvoie des questions ciblées
+        // (questions_salle) au lieu de créer la salle silencieusement — on les relaie dans le fil.
+        const proposition = await proposerSeance(action.gym_nom ? { gym_nom: action.gym_nom } : {});
+        if (proposition.questions_salle.length > 0) {
+          setMessages((m) => [
+            ...m,
+            {
+              role: "chat",
+              texte: `Salle « ${proposition.gym_nom} » inconnue — ${proposition.questions_salle.length} questions pour construire son profil : ${proposition.questions_salle.join(" | ")}`,
+              action: null,
+            },
+          ]);
+        }
         await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+      } else if (action.type === "forme") {
+        // Vague 2 (#76), intention forme : la carte s'ajuste (palier, repos, volume) selon le
+        // niveau d'effort déclaré ; les adaptations proposées s'affichent sous la carte.
+        const seanceId = action.seance_id ?? choix ?? data?.options[0]?.seance_id;
+        if (seanceId) {
+          const proposition = await fetchAdaptations({
+            seance_id: seanceId,
+            niveau_fatigue: action.niveau_fatigue ?? undefined,
+          });
+          setPropositionBlocage(proposition);
+        }
       } else if (action.type === "croix" && action.voie && action.lieu) {
         // « Saisir une croix » : l'écriture passe par POST /api/v1/ticklist, à la date du jour.
         await saisirCroix({
@@ -292,6 +315,35 @@ export const Home = () => {
             </li>
           ))}
         </ul>
+        {propositionBlocage && (
+          <div
+            aria-label="Ajustement proposé sur la carte"
+            className="mt-3 rounded-xl border border-emerald-700 bg-emerald-950 p-3"
+          >
+            <p className="text-sm font-semibold text-emerald-300">
+              La carte s’ajuste — une seule variable change
+            </p>
+            <ul className="mt-2 flex flex-col gap-2">
+              {propositionBlocage.adaptations.map((adaptation, index) => (
+                <li key={adaptation.titre}>
+                  <button
+                    type="button"
+                    className={boutonSecondaire}
+                    aria-pressed={adaptationChoisie === adaptation.titre}
+                    disabled={enCours}
+                    onClick={() => choisirAdaptationChoix(index)}
+                  >
+                    {adaptation.titre}
+                    {adaptationChoisie === adaptation.titre ? " — choisie" : ""}
+                  </button>
+                  <p className="mt-1 text-sm text-neutral-400">
+                    {adaptation.variable} · {adaptation.description}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
 
       <div>
