@@ -68,6 +68,35 @@ _Avoid_: PR, record, max
 Niveau le plus dur réalisé en flash.
 _Avoid_: niveau flash, max à vue
 
+## Périodisation et effort (contrat de vision — `docs/PRODUCT.md`)
+
+Définitions reprises du document produit, décisions figées du 10 décembre 2026.
+
+**Bloc (de périodisation)**:
+6 semaines avec une dominante prioritaire (ex. resi, puis force) ; les autres systèmes physiques sont maintenus en entretien à dose réduite (1 séance/semaine ou intégrée à l'échauffement). La fin d'un bloc est la date (6 semaines), jamais le ressenti.
+_Distinction_: ne pas confondre avec **Bloc** (`SessionBlock`) défini plus bas, unité interchangeable d'une séance.
+_Avoid_: cycle d'entraînement, phase
+
+**Macrocycle**:
+2 blocs de 6 semaines (12 semaines), borné par l'objectif daté, avec le rituel de test à chaque fin de bloc.
+_Avoid_: saison, programme annuel
+
+**Dominante**:
+Système physique prioritaire d'un bloc (parmi force, puissance, endurance de force, capacité aérobie). Proposée par l'app (objectif daté, tests, historique), validée par l'utilisateur.
+_Avoid_: focus, spécialité
+
+**Entretien**:
+Maintien des systèmes physiques non dominants pendant un bloc, à dose réduite (1 séance/semaine ou intégrée à l'échauffement).
+_Avoid_: maintenance, récupération active
+
+**Régime**:
+Pour une séance libre, le type de sortie, axe indépendant du lieu (salle ou falaise) : volume tranquille, à vue/flash, travail de projet, chaînage. Le couple lieu × régime détermine l'impact sur le cycle.
+_Avoid_: type de séance, format
+
+**Effort (5 niveaux)**:
+Mesure unique d'effort ressenti : léger, modéré, dur, très dur, max. Jamais de RPE chiffré visible dans l'UI.
+_Avoid_: RPE, difficulté chiffrée
+
 ## Données de référence
 
 **Bloc** (`SessionBlock`):
