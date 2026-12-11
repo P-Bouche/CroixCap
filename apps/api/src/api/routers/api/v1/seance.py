@@ -14,6 +14,7 @@ from db import get_sync_engine
 from db.models.gym import Gym
 from db.workflows.adapt_session import adapt_session, choisir_adaptation
 from db.workflows.propose_session import choisir_seance, propose_session, seance_du_jour
+from db.workflows.seance_realisee import enregistrer_seance_realisee
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import Session
@@ -151,6 +152,54 @@ class ChoixAdaptationResponse(BaseModel):
     seance_id: int
     adaptation_choisie: str
     blocages: list[str]
+
+
+class SeanceRealiseeRequest(BaseModel):
+    """Vague 3 (#78, intention 3) : séance faite sans l'app, champs structurés extraits du texte
+    libre par le chat et **validés par tap** côté UI avant cet appel."""
+
+    date: str  # YYYY-MM-DD
+    gym_nom: str
+    palier: str | None = None
+    chutes: int = 0
+    pompe_par_serie: list[int] = []
+    duree_minutes: int | None = None
+    note: str = ""
+
+
+class SeanceRealiseeResponse(BaseModel):
+    seance_id: int
+    statut: str
+    gym_nom: str
+    date: str
+
+
+@router.post(
+    "/realisee",
+    operation_id="enregistrer_seance_realisee",
+    summary="Enregistre une séance réalisée hors app (texte libre structuré + validé par tap)",
+)
+def post_seance_realisee(request: SeanceRealiseeRequest, session: DbSession) -> SeanceRealiseeResponse:
+    try:
+        seance = enregistrer_seance_realisee(
+            session,
+            date_iso=request.date,
+            gym_nom=request.gym_nom,
+            palier=request.palier,
+            chutes=request.chutes,
+            pompe_par_serie=request.pompe_par_serie,
+            duree_minutes=request.duree_minutes,
+            note=request.note,
+        )
+    except ValueError as erreur:
+        raise HTTPException(status_code=400, detail=str(erreur)) from erreur
+    gym = session.get(Gym, seance.gym_id)
+    return SeanceRealiseeResponse(
+        seance_id=seance.id,
+        statut=seance.statut,
+        gym_nom=gym.nom if gym else request.gym_nom,
+        date=seance.date.date().isoformat(),
+    )
 
 
 @router.post(
