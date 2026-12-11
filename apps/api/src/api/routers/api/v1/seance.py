@@ -78,7 +78,7 @@ def _to_dto(proposition) -> SeanceDuJourResponse:
         repos_allonge=proposition.repos_allonge,
         blocages_suggeres=proposition.blocages_suggeres,
         options=[OptionSeanceDTO(**vars(option)) for option in proposition.options],
-        questions_salle=list(getattr(proposition, "questions_salle", [])),
+        questions_salle=list(proposition.questions_salle),
     )
 
 
