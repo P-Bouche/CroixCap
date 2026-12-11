@@ -120,13 +120,12 @@ const appelsPost = (appels: { init?: RequestInit }[]): { init?: RequestInit }[] 
   appels.filter((a) => a.init?.method === "POST");
 
 describe("CarnetDeCroix — synchro", () => {
-  test("le bouton Synchroniser Oblyk importe puis recharge le carnet et affiche le bilan", async () => {
+  test("Vague 5 (#82, docs/PRODUCT.md § « Oblyk : sorti du périmètre ») : aucun accès Oblyk dans l'UI, aucun appel /oblyk/import", async () => {
+    // Élagage : le bouton « Synchroniser Oblyk » est retiré de l'UI ; le code reste archivé.
     const appels: { url: string; init?: RequestInit }[] = [];
     spyOn(globalThis, "fetch").mockImplementation(
       (async (url: RequestInfo | URL, init?: RequestInit) => {
         appels.push({ url: String(url), init });
-        if (String(url).endsWith("/oblyk/import"))
-          return reponseJson({ importes: 1, ignores: 1 });
         return reponseJson([ENTREE_FLASH]);
       }) as typeof fetch
     );
@@ -134,14 +133,8 @@ describe("CarnetDeCroix — synchro", () => {
     render(<CarnetDeCroix />);
     await screen.findByText("La Verte");
 
-    fireEvent.click(screen.getByRole("button", { name: "Synchroniser Oblyk" }));
-
-    expect(await screen.findByRole("status")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("1 importée(s), 1 déjà au carnet");
-    const post = appels.find((a) => a.url.endsWith("/oblyk/import"));
-    expect(post?.init?.method).toBe("POST");
-    // Le carnet est rechargé après l'import.
-    expect(appels.filter((a) => a.url.endsWith("/ticklist")).length).toBe(2);
+    expect(screen.queryByRole("button", { name: "Synchroniser Oblyk" })).toBeNull();
+    expect(appels.find((a) => a.url.includes("/oblyk/"))).toBeUndefined();
   });
 
   test("le bouton Exporter 8a.nu récupère le CSV et déclenche son téléchargement", async () => {

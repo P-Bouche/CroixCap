@@ -14,11 +14,11 @@ import { fetchProtocole } from "./api/protocole";
 
 // Cibles tactiles ≥ 44 pt, contraste ≥ 4.5:1 (texte clair sur fond sombre, dark mode par défaut).
 const bouton =
-  "min-h-[44px] min-w-[44px] rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-neutral-950";
+  "min-h-[48px] min-w-[48px] rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-neutral-950";
 const boutonSecondaire =
-  "min-h-[44px] min-w-[44px] rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 font-semibold text-neutral-100";
+  "min-h-[48px] min-w-[48px] rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 font-semibold text-neutral-100";
 const champ =
-  "w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100";
+  "min-h-[48px] w-full rounded-xl border border-neutral-700 bg-neutral-900 px-3 py-2 text-neutral-100";
 
 /** Formate une durée en minutes lisible d’un coup d’œil : « 24 h 00 » ou « 45 min ». */
 const formatDuree = (minutes: number): string => {
@@ -332,7 +332,7 @@ const SectionProtocole = () => {
 
 /** L'écran « Cycle & plan macro » : cycle actif, plan macro, protocole versionné, radar, édition du profil. */
 export const CycleEtProfil = () => {
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, refetch } = useQuery({
     queryKey: ["profil"],
     queryFn: fetchProfil,
   });
@@ -347,9 +347,18 @@ export const CycleEtProfil = () => {
       </header>
       {isPending && <p className="text-sm text-neutral-400">Chargement…</p>}
       {isError && (
-        <p className="text-sm text-neutral-400">
-          Impossible de charger le cycle et le profil.
-        </p>
+        <div>
+          <p role="alert" className="text-sm text-red-400">
+            Impossible de charger le cycle et le profil.
+          </p>
+          <button
+            type="button"
+            className={boutonSecondaire + " mt-2"}
+            onClick={() => void refetch()}
+          >
+            Réessayer
+          </button>
+        </div>
       )}
       {data && (
         <>

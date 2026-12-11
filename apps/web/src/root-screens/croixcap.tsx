@@ -63,9 +63,9 @@ const ETIQUETTES_BLOCAGE: Record<string, string> = {
 
 // Cibles tactiles ≥ 44 pt, contraste ≥ 4.5:1 (texte clair sur fond sombre, dark mode par défaut).
 const bouton =
-  "min-h-[44px] min-w-[44px] rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-neutral-950";
+  "min-h-[48px] min-w-[48px] rounded-xl bg-emerald-400 px-4 py-3 font-semibold text-neutral-950";
 const boutonSecondaire =
-  "min-h-[44px] min-w-[44px] rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 font-semibold text-neutral-100";
+  "min-h-[48px] min-w-[48px] rounded-xl border border-neutral-700 bg-neutral-900 px-4 py-3 font-semibold text-neutral-100";
 
 /** Un message du chat : celui de Paul ou la réponse du chatbot (+ action en attente). */
 interface MessageChatUI {
@@ -303,9 +303,18 @@ export const Home = () => {
         )}
         {isPending && <p className="mt-2 text-sm text-neutral-400">Chargement…</p>}
         {isError && (
-          <p className="mt-2 text-sm text-neutral-400">
-            Impossible de charger la proposition.
-          </p>
+          <div className="mt-2">
+            <p role="alert" className="text-sm text-red-400">
+              Impossible de charger la proposition.
+            </p>
+            <button
+              type="button"
+              className={boutonSecondaire + " mt-2"}
+              onClick={() => queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] })}
+            >
+              Réessayer
+            </button>
+          </div>
         )}
         {data && data.options.length === 0 && !isPending && (
           <button
@@ -424,7 +433,7 @@ export const Home = () => {
         <label className="flex flex-col gap-1 text-sm">
           Message
           <input
-            className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+            className="min-h-[48px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
             value={brouillon}
             onChange={(e) => setBrouillon(e.target.value)}
           />
@@ -484,12 +493,12 @@ export const Home = () => {
               <label className="flex flex-col gap-1 text-sm">
                 Nom de la salle
                 <input
-                  className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+                  className="min-h-[48px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
                   value={nomSalle}
                   onChange={(e) => setNomSalle(e.target.value)}
                 />
               </label>
-              <label className="flex min-h-[44px] items-center gap-2 text-sm">
+              <label className="flex min-h-[48px] items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   className="h-5 w-5"
@@ -501,7 +510,7 @@ export const Home = () => {
               <label className="flex flex-col gap-1 text-sm">
                 Fréquentation
                 <select
-                  className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+                  className="min-h-[48px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
                   value={frequentation}
                   onChange={(e) => setFrequentation(e.target.value)}
                 >
@@ -548,7 +557,7 @@ export const Home = () => {
                 <label className="flex flex-col gap-1 text-sm">
                   Ou en texte libre
                   <input
-                    className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+                    className="min-h-[48px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
                     value={texteBlocage}
                     onChange={(e) => setTexteBlocage(e.target.value)}
                   />
