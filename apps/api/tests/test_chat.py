@@ -231,9 +231,34 @@ def test_post_chat_message_renvoie_l_action_en_attente_transitoire(
         "lieu": None,
         "realisation": None,
         "note": None,
+        "niveau_fatigue": None,
     }
     # L'action en attente n'a rien persisté : la séance est toujours « proposee ».
     assert session.exec(select(Seance)).first().statut == "proposee"
+
+
+def test_post_chat_message_renvoie_une_action_forme_avec_niveau_fatigue(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Vague 2 (#76, docs/PRODUCT.md, intention 1) : « je suis crevé » → action ``forme`` avec un
+    niveau d'effort 1-5, transitoire (rien d'écrit avant confirmation par tap)."""
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "OK, on réduit le volume et on allonge les repos.",
+                "action": {"type": "forme", "niveau_fatigue": 4},
+            },
+            ensure_ascii=False,
+        ),
+    )
+
+    res = client.post("/api/v1/chat/message", json={"message": "je suis crevé aujourd'hui"})
+
+    assert res.status_code == 200
+    action = res.json()["action"]
+    assert action["type"] == "forme"
+    assert action["niveau_fatigue"] == 4
 
 
 def test_post_chat_message_renvoie_une_action_croix_en_attente_sans_rien_ecrire(
