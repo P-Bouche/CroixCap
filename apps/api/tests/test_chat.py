@@ -232,6 +232,10 @@ def test_post_chat_message_renvoie_l_action_en_attente_transitoire(
         "realisation": None,
         "note": None,
         "niveau_fatigue": None,
+        "date": None,
+        "chutes": None,
+        "pompe_max": None,
+        "duree_minutes": None,
     }
     # L'action en attente n'a rien persisté : la séance est toujours « proposee ».
     assert session.exec(select(Seance)).first().statut == "proposee"
@@ -441,3 +445,39 @@ def test_post_chat_message_renvoie_502_pour_une_erreur_inattendue(
     res = client.post("/api/v1/chat/message", json={"message": "hello"})
 
     assert res.status_code == 502
+
+
+def test_post_chat_message_renvoie_une_action_seance_realisee_avec_champs_structures(
+    client: TestClient, session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Vague 3 (#78, intention 3) : « j'ai fait une séance sans l'app » → action structurée,
+    transitoire (rien d'écrit avant confirmation par tap)."""
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "Séance du 9 déc à Bréa : 4x4 palier 3, 1 chute, pompe max 7/10, 50 min.",
+                "action": {
+                    "type": "seance_realisee",
+                    "date": "2026-12-09",
+                    "gym_nom": "Bréa",
+                    "chutes": 1,
+                    "pompe_max": 7,
+                    "duree_minutes": 50,
+                    "texte_libre": "4x4 palier 3, 1 chute en série 2",
+                },
+            },
+            ensure_ascii=False,
+        ),
+    )
+
+    res = client.post("/api/v1/chat/message", json={"message": "j'ai fait une séance à Bréa hier"})
+
+    assert res.status_code == 200
+    action = res.json()["action"]
+    assert action["type"] == "seance_realisee"
+    assert action["gym_nom"] == "Bréa"
+    assert action["chutes"] == 1
+    assert action["pompe_max"] == 7
+    # Rien n'est persisté avant confirmation par tap.
+    assert session.exec(select(Seance).where(Seance.statut == "realisee")).first() is None
