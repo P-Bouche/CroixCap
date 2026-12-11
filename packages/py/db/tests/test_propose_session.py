@@ -527,14 +527,13 @@ def test_enregistrer_seance_realisee_ecrit_une_seance_realisee_avec_son_cr(sessi
 
 def test_enregistrer_seance_realisee_rejette_date_future_et_pompe_hors_bornes(session: Session) -> None:
     """Vague 3 (#78) : validations — date future et pompe > 10 → ValueError (400 côté API)."""
-    import pytest as _pytest
     from db.workflows.seance_realisee import enregistrer_seance_realisee
 
-    with _pytest.raises(ValueError, match="futur"):
+    with pytest.raises(ValueError, match="futur"):
         enregistrer_seance_realisee(
             session, date_iso="2027-01-01", gym_nom="Bréa", maintenant=MAINTENANT
         )
-    with _pytest.raises(ValueError, match="0 à 10"):
+    with pytest.raises(ValueError, match="0 à 10"):
         enregistrer_seance_realisee(
             session,
             date_iso="2026-12-04",
