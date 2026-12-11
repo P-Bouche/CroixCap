@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 
 import { listerTicklist, saisirCroix } from "./api/ticklist";
 import type { EntreeTicklist, Realisation } from "./api/ticklist";
-import { exporter8anu, importerOblyk } from "./api/sync";
+import { exporter8anu } from "./api/sync";
 
 /** La date du jour en YYYY-MM-DD (fuseau local), pour la saisie d'une croix. */
 export const aujourdhui = (): string => {
@@ -137,7 +137,7 @@ const ChatSaisie = ({
                   type="button"
                   aria-pressed={realisation === r}
                   onClick={() => setRealisation(r)}
-                  className={`min-h-11 flex-1 rounded-lg px-3 font-medium ${
+                  className={`min-h-12 flex-1 rounded-lg px-3 font-medium ${
                     realisation === r
                       ? badgeRealisation(r)
                       : "border border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
@@ -169,14 +169,14 @@ const ChatSaisie = ({
           <button
             type="submit"
             disabled={enCours}
-            className="min-h-11 flex-1 rounded-lg bg-zinc-900 font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+            className="min-h-12 flex-1 rounded-lg bg-zinc-900 font-semibold text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
           >
             Enregistrer
           </button>
           <button
             type="button"
             onClick={onFerme}
-            className="min-h-11 rounded-lg border border-zinc-300 px-4 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
+            className="min-h-12 rounded-lg border border-zinc-300 px-4 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300"
           >
             Annuler
           </button>
@@ -186,13 +186,12 @@ const ChatSaisie = ({
   );
 };
 
-/** Le carnet de croix, glanceable depuis la home : la liste, le chat de saisie, la synchro Oblyk et l’export 8a.nu. */
+/** Le carnet de croix, glanceable depuis la home : la liste, le chat de saisie et l’export 8a.nu (l’accès Oblyk est retiré de l’UI — docs/PRODUCT.md, code archivé). */
 export const CarnetDeCroix = () => {
   const [entrees, setEntrees] = useState<EntreeTicklist[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [chatOuvert, setChatOuvert] = useState(false);
   const [messageSync, setMessageSync] = useState("");
-  const [syncEnCours, setSyncEnCours] = useState(false);
 
   const charger = () =>
     listerTicklist()
@@ -204,20 +203,6 @@ export const CarnetDeCroix = () => {
   useEffect(() => {
     charger();
   }, []);
-
-  const synchroniserOblyk = async () => {
-    setSyncEnCours(true);
-    setMessageSync("");
-    try {
-      const rapport = await importerOblyk();
-      await charger();
-      setMessageSync(`${rapport.importes} importée(s), ${rapport.ignores} déjà au carnet.`);
-    } catch (e) {
-      setErreur(e instanceof Error ? e.message : "L’import Oblyk a échoué.");
-    } finally {
-      setSyncEnCours(false);
-    }
-  };
 
   const telechargerExport8anu = async () => {
     setMessageSync("");
@@ -244,14 +229,14 @@ export const CarnetDeCroix = () => {
         </h1>
         <a
           href="/"
-          className="min-h-11 rounded-lg border border-zinc-300 px-4 py-2 font-semibold text-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
+          className="min-h-12 rounded-lg border border-zinc-300 px-4 py-2 font-semibold text-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
         >
           Accueil
         </a>
         <button
           type="button"
           onClick={() => setChatOuvert(true)}
-          className="min-h-11 rounded-lg bg-zinc-900 px-4 font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+          className="min-h-12 rounded-lg bg-zinc-900 px-4 font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
         >
           Ajouter une croix
         </button>
@@ -259,16 +244,8 @@ export const CarnetDeCroix = () => {
       <div className="flex flex-wrap gap-2 px-4 pb-3">
         <button
           type="button"
-          onClick={synchroniserOblyk}
-          disabled={syncEnCours}
-          className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-900 disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100"
-        >
-          Synchroniser Oblyk
-        </button>
-        <button
-          type="button"
           onClick={telechargerExport8anu}
-          className="min-h-11 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
+          className="min-h-12 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
         >
           Exporter 8a.nu (CSV)
         </button>
@@ -279,13 +256,25 @@ export const CarnetDeCroix = () => {
         </p>
       ) : null}
       {erreur ? (
-        <p role="alert" className="px-4 pb-2 text-sm text-red-700 dark:text-red-400">
-          {erreur}
-        </p>
+        <div className="px-4 pb-2">
+          <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+            {erreur}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setErreur("");
+              charger();
+            }}
+            className="mt-2 min-h-12 rounded-lg border border-zinc-300 px-4 text-sm font-semibold text-zinc-900 dark:border-zinc-700 dark:text-zinc-100"
+          >
+            Réessayer
+          </button>
+        </div>
       ) : null}
-      {entrees === null ? (
+      {entrees === null && !erreur ? (
         <p className="px-4 text-sm text-zinc-500 dark:text-zinc-400">Chargement…</p>
-      ) : entrees.length === 0 ? (
+      ) : entrees === null ? null : entrees.length === 0 ? (
         <p className="px-4 text-sm text-zinc-500 dark:text-zinc-400">
           Aucune voie au carnet pour l’instant.
         </p>
