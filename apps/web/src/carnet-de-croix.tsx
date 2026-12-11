@@ -191,7 +191,7 @@ export const CarnetDeCroix = () => {
   const [entrees, setEntrees] = useState<EntreeTicklist[] | null>(null);
   const [erreur, setErreur] = useState("");
   const [chatOuvert, setChatOuvert] = useState(false);
-  const [messageSync, setMessageSync] = useState("");
+  const [messageExport, setMessageSync] = useState("");
 
   const charger = () =>
     listerTicklist()
@@ -250,9 +250,9 @@ export const CarnetDeCroix = () => {
           Exporter 8a.nu (CSV)
         </button>
       </div>
-      {messageSync ? (
+      {messageExport ? (
         <p role="status" className="px-4 pb-2 text-sm text-emerald-700 dark:text-emerald-400">
-          {messageSync}
+          {messageExport}
         </p>
       ) : null}
       {erreur ? (
