@@ -299,3 +299,28 @@ def test_post_seance_realisee_date_invalide_renvoie_400(client: TestClient) -> N
         json={"date": "pas-une-date", "gym_nom": "Bréa"},
     )
     assert res.status_code == 400
+
+
+def test_protocole_get_404_puis_post_cree_des_versions_successives(client: TestClient, session: Session) -> None:
+    """Vague 4 (#80) : GET /protocole → 404 tant qu'aucune version ; POST incrémente la version."""
+    from db.models.protocole import Protocole
+
+    assert client.get("/api/v1/protocole").status_code == 404
+
+    r1 = client.post(
+        "/api/v1/protocole",
+        json={"valeurs": {"palier_depart": "1"}, "provenance": {"palier_depart": "test"}},
+    )
+    assert r1.status_code == 200
+    assert r1.json()["version"] == 1
+
+    r2 = client.post(
+        "/api/v1/protocole",
+        json={"valeurs": {"palier_depart": "2"}, "provenance": {"palier_depart": "personnel"}},
+    )
+    assert r2.json()["version"] == 2
+
+    lu = client.get("/api/v1/protocole").json()
+    assert lu["version"] == 2
+    assert lu["provenance"]["palier_depart"] == "personnel"
+    assert len(session.exec(select(Protocole)).all()) == 2

@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 
 import { enregistrerProfil, fetchProfil } from "./api/profil";
 import type { Cycle, PlanMacro, Profil, Radar } from "./api/profil";
+import { fetchProtocole } from "./api/protocole";
 
 /**
  * L'écran « Cycle & plan macro » (ticket #36) : module actif, palier actuel/proposé avec son
@@ -287,7 +288,35 @@ const FormulaireProfil = ({ profil }: { profil: Profil }) => {
   );
 };
 
-/** L'écran « Cycle & plan macro » : cycle actif, plan macro, radar, édition du profil. */
+/** Vague 4 (#80) : le protocole personnel, versionné — version courante + provenance des valeurs. */
+const SectionProtocole = () => {
+  const { data, isPending, isError } = useQuery({
+    queryKey: ["protocole"],
+    queryFn: fetchProtocole,
+    retry: false,
+  });
+
+  if (isPending || isError || !data) return null;
+  const provenances = Object.entries(data.provenance)
+    .map(([cle, p]) => `${cle} (${String(p)})`)
+    .join(", ");
+  return (
+    <section
+      aria-label="Protocole personnel"
+      className="rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
+    >
+      <h2 className="text-lg font-semibold">Mon protocole</h2>
+      <p className="mt-1 text-sm">
+        Version {data.version} · {new Date(data.created_at).toLocaleDateString("fr-FR")}
+      </p>
+      {provenances !== "" && (
+        <p className="mt-1 text-sm text-neutral-400">Provenance : {provenances}</p>
+      )}
+    </section>
+  );
+};
+
+/** L'écran « Cycle & plan macro » : cycle actif, plan macro, protocole versionné, radar, édition du profil. */
 export const CycleEtProfil = () => {
   const { data, isPending, isError } = useQuery({
     queryKey: ["profil"],
@@ -312,6 +341,7 @@ export const CycleEtProfil = () => {
         <>
           <SectionCycle cycle={data.cycle} />
           <SectionPlanMacro plan={data.plan_macro} />
+          <SectionProtocole />
           <SectionRadar radar={data.profil.radar} />
           <FormulaireProfil key={data.profil.id} profil={data.profil} />
         </>
