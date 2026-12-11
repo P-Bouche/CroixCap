@@ -761,3 +761,112 @@ describe("vague 2 (#76) — intentions forme et salle du champ texte", () => {
     expect(JSON.parse(String(appel?.init?.body))).toEqual({ gym_nom: "Annot" });
   });
 });
+
+describe("vague 3 (#78) — intentions 3 et 4 du champ texte", () => {
+  test("une action « seance_realisee » montre le résumé structuré puis n’écrit qu’après confirmation par tap", async () => {
+    // Contrat PRODUCT.md (intention 3) : séance structurée montrée pour validation avant enregistrement.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/chat/message")) {
+        return reponse({
+          reponse: "Séance du 2026-12-04 à Bréa : 1 chute, pompe max 7/10, 50 min.",
+          action: {
+            type: "seance_realisee",
+            seance_id: null,
+            blocage: null,
+            texte_libre: "4x4 palier 3, 1 chute en série 2",
+            gym_nom: "Bréa",
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+            niveau_fatigue: null,
+            date: "2026-12-04",
+            chutes: 1,
+            pompe_max: 7,
+            duree_minutes: 50,
+          },
+        });
+      }
+      if (chemin.endsWith("/api/v1/seance/realisee")) {
+        return reponse({ seance_id: 99, statut: "realisee", gym_nom: "Bréa", date: "2026-12-04" });
+      }
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.change(await screen.findByLabelText("Message"), {
+      target: { value: "j'ai fait une séance à Bréa hier" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    // Résumé structuré visible dans le fil AVANT toute écriture.
+    expect(await screen.findByText(/2026-12-04 · Bréa · 1 chute\(s\) · pompe max 7\/10 · 50 min/u)).toBeTruthy();
+    const confirmer = screen.getByRole("button", { name: /Confirmer — seance_realisee/u });
+    expect(appels.find((a) => a.url.endsWith("/api/v1/seance/realisee"))).toBeUndefined();
+
+    fireEvent.click(confirmer);
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/realisee"));
+      expect(appel).toBeTruthy();
+      const body = JSON.parse(String(appel?.init?.body));
+      expect(body.gym_nom).toBe("Bréa");
+      expect(body.chutes).toBe(1);
+      expect(body.pompe_par_serie).toEqual([7]);
+    });
+    expect(await screen.findByText(/Confirmée — seance_realisee/u)).toBeTruthy();
+  });
+
+  test("une action « cr » confirmée passe par POST /seance/adapter en texte libre (règles du protocole)", async () => {
+    // Contrat PRODUCT.md (intention 4) : CR en cours → ajustement en direct, une seule variable.
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      const chemin = String(url);
+      if (chemin.endsWith("/api/v1/chat/message")) {
+        return reponse({
+          reponse: "Chute en série 2 : je te propose de finir plus tôt.",
+          action: {
+            type: "cr",
+            seance_id: 1,
+            blocage: null,
+            texte_libre: "chute en série 2, pompe à 8",
+            gym_nom: null,
+            voie: null,
+            lieu: null,
+            realisation: null,
+            note: null,
+            niveau_fatigue: null,
+            date: null,
+            chutes: null,
+            pompe_max: null,
+            duree_minutes: null,
+          },
+        });
+      }
+      if (chemin.endsWith("/api/v1/seance/adapter")) return reponse(PROPOSITION_ADAPTATION);
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+    fireEvent.change(await screen.findByLabelText("Message"), {
+      target: { value: "CR : chute en série 2, pompe à 8" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
+
+    const confirmer = await screen.findByRole("button", { name: /Confirmer — cr/u });
+    fireEvent.click(confirmer);
+
+    await waitFor(() => {
+      const appel = appels.find((a) => a.url.endsWith("/api/v1/seance/adapter"));
+      expect(appel).toBeTruthy();
+      expect(JSON.parse(String(appel?.init?.body))).toEqual({
+        seance_id: 1,
+        texte_libre: "chute en série 2, pompe à 8",
+      });
+    });
+    // Effet visible sur la carte.
+    expect(await screen.findByLabelText("Ajustement proposé sur la carte")).toBeTruthy();
+  });
+});

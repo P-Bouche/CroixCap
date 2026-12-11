@@ -35,6 +35,10 @@ class ActionEnAttenteDTO(BaseModel):
     realisation: str | None = None
     note: str | None = None
     niveau_fatigue: int | None = None
+    date: str | None = None
+    chutes: int | None = None
+    pompe_max: int | None = None
+    duree_minutes: int | None = None
 
 
 class ReponseChatDTO(BaseModel):

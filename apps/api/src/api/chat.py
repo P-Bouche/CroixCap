@@ -48,7 +48,13 @@ Intentions du champ texte (docs/PRODUCT.md, Vague 2) :
   et ta réponse explique ce qui change et pourquoi ;
 - « Je vais à [salle] ce soir » → action {"type": "proposer", "gym_nom": "<salle>"} : si la salle est
   inconnue, l'API renvoie des questions ciblées (questions_salle) que tu relayes à Paul pour
-  construire le profil de la salle.
+  construire le profil de la salle ;
+- « J'ai fait [séance] sans l'app » (Vague 3) → action {"type": "seance_realisee", "date": "<YYYY-MM-DD>",
+  "gym_nom": "<salle>", "palier": "<palier>", "chutes": <int>, "pompe_max": <0-10>, "duree_minutes": <int>,
+  "note": "<texte libre>"} : la séance structurée est montrée à Paul pour validation avant écriture ;
+- « CR de la séance en cours » (chutes, pompe, ressenti — Vague 3) → action {"type": "cr",
+  "seance_id": <id d'une option du snapshot>, "texte_libre": "<CR en texte libre>"} : les règles du
+  protocole s'appliquent telles quelles via /seance/adapter, une seule variable à la fois.
 
 Réponds UNIQUEMENT en JSON valide, sans texte autour :
 {"reponse": "...", "action": null}
@@ -61,10 +67,14 @@ ou
 ou
 {"reponse": "...", "action": {"type": "forme", "niveau_fatigue": <1-5>}}
 ou
+{"reponse": "...", "action": {"type": "seance_realisee", "date": "<YYYY-MM-DD>", "gym_nom": "<salle>", "chutes": <int>, "pompe_max": <0-10>}}
+ou
+{"reponse": "...", "action": {"type": "cr", "seance_id": <id>, "texte_libre": "<CR>"}}
+ou
 {"reponse": "...", "action": {"type": "croix", "voie": "<voie>", "lieu": "<salle>", "realisation": "croix" | "flash", "note": "<note éventuelle>"}}
 """
 
-TYPES_ACTION = ("choisir", "blocage", "proposer", "forme", "croix")
+TYPES_ACTION = ("choisir", "blocage", "proposer", "forme", "seance_realisee", "cr", "croix")
 
 
 @dataclass(frozen=True)
@@ -81,6 +91,11 @@ class ActionEnAttente:
     realisation: str | None = None
     note: str | None = None
     niveau_fatigue: int | None = None
+    # Vague 3 (#78) : intention 3 (séance hors app, champs structurés) — pompe_max = pompe max du CR.
+    date: str | None = None
+    chutes: int | None = None
+    pompe_max: int | None = None
+    duree_minutes: int | None = None
 
 
 @dataclass(frozen=True)
@@ -217,6 +232,10 @@ def _parser_reponse(brut: str) -> ReponseChat:
                 realisation=action_brute.get("realisation"),
                 note=action_brute.get("note"),
                 niveau_fatigue=action_brute.get("niveau_fatigue"),
+                date=action_brute.get("date"),
+                chutes=action_brute.get("chutes"),
+                pompe_max=action_brute.get("pompe_max"),
+                duree_minutes=action_brute.get("duree_minutes"),
             )
         return ReponseChat(reponse=data["reponse"], action=action)
     return ReponseChat(reponse=brut, action=None)

@@ -499,3 +499,46 @@ def test_propose_session_salle_inconnue_avec_etat_du_jour_cree_le_profil_pour_la
     assert len(proposition.options) > 0
     gym = session.exec(select(Gym).where(Gym.nom == "Nouvelle Salle")).one()
     assert gym.etat_du_jour == etat
+
+
+def test_enregistrer_seance_realisee_ecrit_une_seance_realisee_avec_son_cr(session: Session) -> None:
+    """Vague 3 (#78, intention 3) : la séance hors app est écrite « realisee » avec son CR."""
+    from db.workflows.seance_realisee import enregistrer_seance_realisee
+
+    seance = enregistrer_seance_realisee(
+        session,
+        date_iso="2026-12-04",
+        gym_nom="Bréa",
+        palier="3",
+        chutes=1,
+        pompe_par_serie=[6, 7],
+        duree_minutes=50,
+        note="gainage + volume, RAS",
+        maintenant=MAINTENANT,
+    )
+
+    assert seance.statut == "realisee"
+    assert seance.chutes == 1
+    assert seance.pompe_par_serie == [6, 7]
+    assert seance.note == "gainage + volume, RAS"
+    gym = session.exec(select(Gym).where(Gym.nom == "Bréa")).one()
+    assert seance.gym_id == gym.id
+
+
+def test_enregistrer_seance_realisee_rejette_date_future_et_pompe_hors_bornes(session: Session) -> None:
+    """Vague 3 (#78) : validations — date future et pompe > 10 → ValueError (400 côté API)."""
+    import pytest as _pytest
+    from db.workflows.seance_realisee import enregistrer_seance_realisee
+
+    with _pytest.raises(ValueError, match="futur"):
+        enregistrer_seance_realisee(
+            session, date_iso="2027-01-01", gym_nom="Bréa", maintenant=MAINTENANT
+        )
+    with _pytest.raises(ValueError, match="0 à 10"):
+        enregistrer_seance_realisee(
+            session,
+            date_iso="2026-12-04",
+            gym_nom="Bréa",
+            pompe_par_serie=[11],
+            maintenant=MAINTENANT,
+        )

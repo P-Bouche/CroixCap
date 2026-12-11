@@ -10,8 +10,8 @@ import { erreurHttp } from "./api/erreur";
 import { env } from "./env";
 
 const actionEnAttenteSchema = z.object({
-  // Vague 2 (#76) : « forme » = intention 1 (niveau d'effort 1-5) ; les intentions 3-4 arrivent en Vague 3.
-  type: z.enum(["choisir", "blocage", "proposer", "forme", "croix"]),
+  // Vagues 2-3 (#76, #78) : « forme » = intention 1 ; « seance_realisee » et « cr » = intentions 3-4.
+  type: z.enum(["choisir", "blocage", "proposer", "forme", "seance_realisee", "cr", "croix"]),
   seance_id: z.number().nullable(),
   blocage: z.string().nullable(),
   texte_libre: z.string().nullable(),
@@ -22,6 +22,11 @@ const actionEnAttenteSchema = z.object({
   note: z.string().nullable(),
   // Vague 2 (#76) : présent côté API, tolérant aux réponses sans action « forme ».
   niveau_fatigue: z.number().nullish(),
+  // Vague 3 (#78) : intention 3 — champs structurés de la séance hors app (validés par tap).
+  date: z.string().nullish(),
+  chutes: z.number().nullish(),
+  pompe_max: z.number().nullish(),
+  duree_minutes: z.number().nullish(),
 });
 
 const reponseChatSchema = z.object({

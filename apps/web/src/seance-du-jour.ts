@@ -112,3 +112,18 @@ export const choisirAdaptation = (
   index: number
 ): Promise<{ seance_id: number; adaptation_choisie: string; blocages: string[] }> =>
   post("/adaptation/choisir", { seance_id: seanceId, index });
+
+/** Vague 3 (#78, intention 3) : séance réalisée hors app — champs structurés validés par tap. */
+export interface SeanceRealisee {
+  date: string;
+  gym_nom: string;
+  palier?: string | null;
+  chutes?: number;
+  pompe_par_serie?: number[];
+  duree_minutes?: number | null;
+  note?: string;
+}
+
+export const enregistrerSeanceRealisee = (
+  seance: SeanceRealisee
+): Promise<{ seance_id: number; statut: string }> => post("/realisee", seance);

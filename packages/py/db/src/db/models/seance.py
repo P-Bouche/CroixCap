@@ -25,3 +25,5 @@ class Seance(SQLModel, table=True):
     )
     adaptation_choisie: str = ""
     duree_minutes: int | None = None
+    # Vague 3 (#78) : note libre du CR / ressenti (séance faite sans l'app, intention 3).
+    note: str = ""
