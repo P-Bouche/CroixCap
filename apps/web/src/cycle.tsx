@@ -296,7 +296,21 @@ const SectionProtocole = () => {
     retry: false,
   });
 
-  if (isPending || isError || !data) return null;
+  if (isPending) return null;
+  if (isError || !data) {
+    // Pas encore de protocole généré (GET 404) : état explicite plutôt que section absente.
+    return (
+      <section
+        aria-label="Protocole personnel"
+        className="rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
+      >
+        <h2 className="text-lg font-semibold">Mon protocole</h2>
+        <p className="mt-1 text-sm text-neutral-400">
+          Aucun protocole généré pour l’instant — il sera versionné ici dès sa première validation.
+        </p>
+      </section>
+    );
+  }
   const provenances = Object.entries(data.provenance)
     .map(([cle, p]) => `${cle} (${String(p)})`)
     .join(", ");
