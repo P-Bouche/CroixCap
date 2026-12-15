@@ -9,12 +9,13 @@ suppression (ADR 002 : le macro est validé par l'utilisateur).
 
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, DateTime, Index
 from sqlmodel import Field, SQLModel
 
 
 class Protocole(SQLModel, table=True):
     __tablename__ = "protocole"
+    __table_args__ = (Index("ix_protocole_version", "version", unique=True),)
 
     id: int | None = Field(default=None, primary_key=True)
     version: int
@@ -23,4 +24,7 @@ class Protocole(SQLModel, table=True):
     valeurs: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
     # Provenance par clé de valeur : "litterature" | "test" | "personnel".
     provenance: dict = Field(default_factory=dict, sa_column=Column(JSON, nullable=False))
-    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(UTC),
+        sa_column=Column(DateTime(timezone=True), nullable=False),
+    )
