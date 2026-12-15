@@ -22,7 +22,7 @@ from sqlmodel import Session, select
 from db.models.exercise_db import ExerciseDB
 from db.models.gym import Gym
 from db.models.seance import Seance
-from db.workflows.propose_session import _filtre_du_jour, _module_actif, seance_du_jour
+from db.workflows.propose_session import _filtre_du_jour, _module_actif, fin_de_cycle, seance_du_jour
 
 MODELE_CHAT = "mistral-small-latest"
 
@@ -54,7 +54,12 @@ Intentions du champ texte (docs/PRODUCT.md, Vague 2) :
   "note": "<texte libre>"} : la séance structurée est montrée à Paul pour validation avant écriture ;
 - « CR de la séance en cours » (chutes, pompe, ressenti — Vague 3) → action {"type": "cr",
   "seance_id": <id d'une option du snapshot>, "texte_libre": "<CR en texte libre>"} : les règles du
-  protocole s'appliquent telles quelles via /seance/adapter, une seule variable à la fois.
+  protocole s'appliquent telles quelles via /seance/adapter, une seule variable à la fois ;
+- « On est à la fin du cycle, je re-note mon radar » (fin de cycle détectée dans le snapshot) →
+  action {"type": "end_of_cycle_review", "radar": {"Physique": {"<axe>": <0-5>, …}, …}} avec le
+  radar re-neté complet (15 axes, 4 domaines, 0-5) : la transition de cycle est bloquée sans lui,
+  elle passe par POST /api/v1/cycle/fin-de-cycle qui recommande le module suivant selon l'évolution
+  du radar.
 
 Réponds UNIQUEMENT en JSON valide, sans texte autour :
 {"reponse": "...", "action": null}
@@ -72,9 +77,20 @@ ou
 {"reponse": "...", "action": {"type": "cr", "seance_id": <id>, "texte_libre": "<CR>"}}
 ou
 {"reponse": "...", "action": {"type": "croix", "voie": "<voie>", "lieu": "<salle>", "realisation": "croix" | "flash", "note": "<note éventuelle>"}}
+ou
+{"reponse": "...", "action": {"type": "end_of_cycle_review", "radar": {"<domaine>": {"<axe>": <0-5>}}}}
 """
 
-TYPES_ACTION = ("choisir", "blocage", "proposer", "forme", "seance_realisee", "cr", "croix")
+TYPES_ACTION = (
+    "choisir",
+    "blocage",
+    "proposer",
+    "forme",
+    "seance_realisee",
+    "cr",
+    "croix",
+    "end_of_cycle_review",
+)
 
 
 @dataclass(frozen=True)
@@ -96,6 +112,8 @@ class ActionEnAttente:
     chutes: int | None = None
     pompe_max: int | None = None
     duree_minutes: int | None = None
+    # Ticket #6 : fin de cycle → radar re-neté complet (15 axes, 4 domaines, 0-5).
+    radar: dict[str, dict[str, int]] | None = None
 
 
 @dataclass(frozen=True)
@@ -130,6 +148,8 @@ def construire_snapshot(session: Session, maintenant: datetime | None = None) ->
     ).all()
     return {
         "maintenant": maintenant.isoformat(),
+        # Ticket #6 : fin de cycle atteinte → le chat doit pousser le re-scoring du radar.
+        "fin_de_cycle": fin_de_cycle(session, maintenant),
         "module_actif": {
             "nom": module.nom,
             "palier_actuel": module.palier_actuel,
@@ -236,6 +256,7 @@ def _parser_reponse(brut: str) -> ReponseChat:
                 chutes=action_brute.get("chutes"),
                 pompe_max=action_brute.get("pompe_max"),
                 duree_minutes=action_brute.get("duree_minutes"),
+                radar=action_brute.get("radar"),
             )
         return ReponseChat(reponse=data["reponse"], action=action)
     return ReponseChat(reponse=brut, action=None)

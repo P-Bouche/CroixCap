@@ -58,6 +58,8 @@ class SeanceDuJourResponse(BaseModel):
     options: list[OptionSeanceDTO]
     # Vague 2 (#76) : salle inconnue sans état du jour → questions ciblées avant création du profil.
     questions_salle: list[str] = []
+    # Ticket #6 : fin de cycle atteinte → re-scoring du radar obligatoire (workflow end_of_cycle_review).
+    fin_de_cycle: bool = False
 
 
 class ChoixRequest(BaseModel):
@@ -80,6 +82,7 @@ def _to_dto(proposition) -> SeanceDuJourResponse:
         blocages_suggeres=proposition.blocages_suggeres,
         options=[OptionSeanceDTO(**vars(option)) for option in proposition.options],
         questions_salle=list(proposition.questions_salle),
+        fin_de_cycle=proposition.fin_de_cycle,
     )
 
 

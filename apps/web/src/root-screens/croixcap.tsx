@@ -286,11 +286,12 @@ export const Home = () => {
             aria-label="État du cycle"
             className="rounded-full border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm"
           >
-            Palier {data.palier_actuel}
-            {data.recuperation_restante_minutes > 0
-              ? ` · récup restante ${formatDuree(data.recuperation_restante_minutes)}`
-              : " · récup OK"}
-            {data.repos_allonge ? " · repos allongé" : ""}
+            {data.fin_de_cycle ? "Fin de cycle — re-noter le radar" : `Palier ${data.palier_actuel}`}
+            {!data.fin_de_cycle &&
+              (data.recuperation_restante_minutes > 0
+                ? ` · récup restante ${formatDuree(data.recuperation_restante_minutes)}`
+                : " · récup OK")}
+            {!data.fin_de_cycle && data.repos_allonge ? " · repos allongé" : ""}
           </p>
         )}
       </header>

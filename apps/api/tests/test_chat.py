@@ -236,6 +236,7 @@ def test_post_chat_message_renvoie_l_action_en_attente_transitoire(
         "chutes": None,
         "pompe_max": None,
         "duree_minutes": None,
+        "radar": None,
     }
     # L'action en attente n'a rien persisté : la séance est toujours « proposee ».
     assert session.exec(select(Seance)).first().statut == "proposee"
@@ -481,3 +482,30 @@ def test_post_chat_message_renvoie_une_action_seance_realisee_avec_champs_struct
     assert action["pompe_max"] == 7
     # Rien n'est persisté avant confirmation par tap.
     assert session.exec(select(Seance).where(Seance.statut == "realisee")).first() is None
+
+
+def test_post_chat_message_renvoie_une_action_end_of_cycle_review_avec_le_radar_re_note(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #6 : fin de cycle → le chat formule l'action ``end_of_cycle_review`` avec le radar
+    re-neté complet (15 axes, 4 domaines, 0-5), transitoire — l'écriture passe par
+    ``POST /api/v1/cycle/fin-de-cycle`` après confirmation par tap."""
+    from db.seed import RADAR_PAUL
+
+    monkeypatch.setattr(
+        "api.chat._appel_llm",
+        lambda messages: json.dumps(
+            {
+                "reponse": "Fin de cycle atteinte : voici le module recommandé d'après ton radar.",
+                "action": {"type": "end_of_cycle_review", "radar": RADAR_PAUL},
+            },
+            ensure_ascii=False,
+        ),
+    )
+
+    res = client.post("/api/v1/chat/message", json={"message": "on termine le cycle, je re-note mon radar"})
+
+    assert res.status_code == 200
+    action = res.json()["action"]
+    assert action["type"] == "end_of_cycle_review"
+    assert action["radar"]["Mental"]["motivation"] == 4

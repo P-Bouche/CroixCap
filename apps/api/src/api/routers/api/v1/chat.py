@@ -39,6 +39,7 @@ class ActionEnAttenteDTO(BaseModel):
     chutes: int | None = None
     pompe_max: int | None = None
     duree_minutes: int | None = None
+    radar: dict[str, dict[str, int]] | None = None
 
 
 class ReponseChatDTO(BaseModel):

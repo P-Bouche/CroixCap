@@ -30,6 +30,8 @@ const seanceDuJourSchema = z.object({
   options: z.array(optionSchema),
   // Vague 2 (#76) : salle inconnue → 2-3 questions ciblées avant création du profil de salle.
   questions_salle: z.array(z.string()).default([]),
+  // Ticket #6 : fin de cycle atteinte → re-scoring du radar obligatoire avant la transition.
+  fin_de_cycle: z.boolean().default(false),
 });
 
 export type SeanceDuJour = z.infer<typeof seanceDuJourSchema>;
