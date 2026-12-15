@@ -1,0 +1,75 @@
+default_approval_policy = "auto-approve"
+applied_migrations = [
+    "bash_read_only_defaults_v1",
+]
+
+[tools.read_file]
+permission = "always"
+
+[tools.edit]
+permission = "ask"
+
+[tools.write_file]
+permission = "ask"
+
+[tools.bash]
+permission = "ask"
+allowlist = [
+    "basename",
+    "bash tools/uv.sh run --directory apps/api --with pytest pytest",
+    "bash tools/uv.sh run --directory packages/py/db --with pytest pytest",
+    "bun test",
+    "cat",
+    "comm",
+    "cut",
+    "date",
+    "diff",
+    "dirname",
+    "du",
+    "file",
+    "find",
+    "fmt",
+    "fold",
+    "gh issue list",
+    "gh issue view",
+    "gh pr list",
+    "gh pr view",
+    "git diff",
+    "git log",
+    "git status",
+    "grep",
+    "head",
+    "join",
+    "jq",
+    "less",
+    "ls",
+    "md5sum",
+    "more",
+    "nl",
+    "od",
+    "paste",
+    "pwd",
+    "readlink",
+    "sha1sum",
+    "sha256sum",
+    "shasum",
+    "sort",
+    "stat",
+    "sum",
+    "tac",
+    "tail",
+    "tr",
+    "uname",
+    "uniq",
+    "wc",
+    "which",
+]
+
+[tools.mcp_github.issue_read]
+permission = "always"
+
+[tools.mcp_github.list_issues]
+permission = "always"
+
+[tools.mcp_github.get_pull_request]
+permission = "always"

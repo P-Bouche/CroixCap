@@ -8,13 +8,17 @@ import asyncio
 
 from env.db import env
 from sqlalchemy import exc, text
+from sqlalchemy import create_engine as create_sync_engine
+from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 
 from . import _metrics, _tracing
 
 _engine: AsyncEngine | None = None
+_sync_engine: Engine | None = None
 _session_maker: async_sessionmaker[AsyncSession] | None = None
 _readiness_engine: AsyncEngine | None = None
+_sync_engine: Engine | None = None
 
 # Keep below the API readiness probe's timeout (3s), or the probe gives up first and a reachable
 # database reads as unready.
@@ -39,6 +43,15 @@ def get_engine() -> AsyncEngine:
         _metrics.instrument(_engine.sync_engine)
         _tracing.instrument(_engine.sync_engine)
     return _engine
+
+
+def get_sync_engine() -> Engine:
+    """A synchronous engine for the sync workflows (seance). asyncpg cannot run sync IO, so this
+    uses the psycopg driver via ``env.sync_database_url`` — not ``get_engine().sync_engine``."""
+    global _sync_engine
+    if _sync_engine is None:
+        _sync_engine = create_sync_engine(env.sync_database_url, pool_pre_ping=env.db_pool_pre_ping)
+    return _sync_engine
 
 
 def get_session_maker() -> async_sessionmaker[AsyncSession]:

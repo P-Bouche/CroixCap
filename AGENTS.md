@@ -10,7 +10,7 @@
 ## Workflow git
 
 - Ne jamais commiter directement sur `master` : créer une branche `feat/<sujet>` (ou `fix/`, `docs/`), ouvrir une PR avec `gh pr create`, merger après revue. `master` reste déployable à tout moment.
-- Commits au format conventionnel `type(scope): sujet` (feat, fix, docs, chore, refactor, test, style, build, ci, perf) — imposé par le hook `commit-msg`.
+- Commits au format conventionnel `type(scope): sujet` (feat, fix, docs, chore, refactor, test, style, build, ci, perf), sujet ≤ 72 caractères — imposé par le hook `commit-msg`.
 
 ## Garde-fous
 
@@ -18,6 +18,16 @@
 - Le compte rendu de séance tient en moins de 30 secondes sur mobile : toute proposition d'écran ou de flux qui allonge la saisie est refusée.
 - Les contenus d'exercices proviennent de sources légitimes uniquement (protocole perso, coach, contenus publics).
 - L'interface et les données métier sont en français.
+
+## Format de réponse attendu
+
+Pour toute tâche non triviale (ticket, bug, revue), structurer la réponse :
+1. Objectif — ce qui est livré, en une phrase.
+2. Analyse — fichiers touchés et pourquoi.
+3. Risques — ce qui a été vérifié, ce qui ne l'a pas été.
+4. Tests — commandes jouées et résultats copiés tels quels.
+5. Limites — hypothèses et raccourcis (`shortcut: ...`) assumés.
+Ne jamais inventer de données manquantes : poser l'hypothèse et son niveau de confiance.
 
 ## Agent skills
 

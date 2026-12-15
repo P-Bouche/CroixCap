@@ -18,7 +18,7 @@ Niveau de rigueur visé : **équivalent DO-178 DAL C/D** (app perso, pas de risq
 
 1. **Tests écrits par un agent *testeur* distinct de l'implémenteur**, joués par l'orchestrateur dès la fin de l'implémentation (résultats en commentaire de PR). Si non-vert : boucle d'itération implémentation ↔ test jusqu'au vert. Non-vert = pas de merge.
 2. **Revue outillée en fin de ticket par un agent dédié** : `code-review` + `ponytail-review` sur la diff ; les flags sont traités ou explicitement assumés en commentaire.
-3. **Revue humaine** — spot-check défini concrètement :
+3. **Revue humaine** — spot-check défini concrètement (à rendre impossible à contourner : activer « require pull request review before merging » sur `master` et `integration/*`) :
    - **100 %** des PR touchant aux règles du protocole, au schéma/migrations, à la sécurité/auth, à `docs/adr/`, `AGENTS.md`, `PROCESS.md` ;
    - **100 %** des PR de plus de 300 lignes de diff ;
    - sinon **1 PR sur 3 tirée au sort** (les autres sont couvertes par les revues outillées + tests).

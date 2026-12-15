@@ -9,6 +9,11 @@
   body {
     @apply antialiased;
   }
+
+  /* Dark mode par défaut (app utilisée à la salle, souvent en conditions sombres). */
+  :root {
+    color-scheme: dark;
+  }
 }
 
 /*
