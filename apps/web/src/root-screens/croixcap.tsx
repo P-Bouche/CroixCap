@@ -10,6 +10,7 @@ import type { ContexteSalle, PropositionAdaptation } from "../seance-du-jour";
 import {
   choisirAdaptation,
   choisirSeance,
+  enregistrerSeanceRealisee,
   fetchAdaptations,
   fetchSeanceDuJour,
   proposerSeance,
@@ -155,6 +156,22 @@ export const Home = () => {
           });
           setPropositionBlocage(proposition);
         }
+      } else if (action.type === "seance_realisee" && action.gym_nom) {
+        // Vague 3 (#78), intention 3 : séance hors app — déjà montrée pour validation dans le fil,
+        // écrite ici uniquement après ce tap de confirmation (ADR 002).
+        await enregistrerSeanceRealisee({
+          date: action.date ?? aujourdhui(),
+          gym_nom: action.gym_nom,
+          chutes: action.chutes ?? 0,
+          pompe_par_serie: action.pompe_max != null ? [action.pompe_max] : [],
+          duree_minutes: action.duree_minutes ?? null,
+          note: action.texte_libre ?? action.note ?? "",
+        });
+        await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
+      } else if (action.type === "cr") {
+        // Vague 3 (#78), intention 4 : CR en cours → règles du protocole via l'adapter (texte libre),
+        // une seule variable change, adaptations visibles sous la carte.
+        await declarerBlocage(undefined, action.texte_libre ?? undefined);
       } else if (action.type === "croix" && action.voie && action.lieu) {
         // « Saisir une croix » : l'écriture passe par POST /api/v1/ticklist, à la date du jour.
         await saisirCroix({
@@ -368,6 +385,22 @@ export const Home = () => {
               }
             >
               <p className="text-sm">{message.texte}</p>
+              {message.action?.type === "seance_realisee" && (
+                // Vague 3 (#78) : la séance structurée est montrée pour validation avant écriture.
+                <p className="mt-1 text-xs opacity-80">
+                  {[
+                    message.action.date,
+                    message.action.gym_nom,
+                    message.action.chutes != null ? `${message.action.chutes} chute(s)` : null,
+                    message.action.pompe_max != null ? `pompe max ${message.action.pompe_max}/10` : null,
+                    message.action.duree_minutes != null
+                      ? `${message.action.duree_minutes} min`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              )}
               {message.action && (
                 <button
                   type="button"

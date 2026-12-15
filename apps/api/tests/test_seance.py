@@ -265,3 +265,37 @@ def test_post_proposer_salle_inconnue_avec_etat_cree_le_profil_persistant(
     assert len(res.json()["options"]) > 0
     gym = session.exec(select(Gym).where(Gym.nom == "Nouvelle Salle")).one()
     assert gym.etat_du_jour == etat
+
+
+def test_post_seance_realisee_ecrit_une_seance_realisee(client: TestClient, session: Session) -> None:
+    """Vague 3 (#78, intention 3) : POST /realisee écrit une Seance « realisee » (salle créée)."""
+    res = client.post(
+        "/api/v1/seance/realisee",
+        json={
+            "date": "2026-12-09",
+            "gym_nom": "Bréa",
+            "palier": "3",
+            "chutes": 1,
+            "pompe_par_serie": [6, 7],
+            "duree_minutes": 50,
+            "note": "gainage + volume",
+        },
+    )
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["statut"] == "realisee"
+    assert data["gym_nom"] == "Bréa"
+    seance = session.get(Seance, data["seance_id"])
+    assert seance.statut == "realisee"
+    assert seance.chutes == 1
+    assert seance.note == "gainage + volume"
+
+
+def test_post_seance_realisee_date_invalide_renvoie_400(client: TestClient) -> None:
+    """Vague 3 (#78) : champs invalides → 400 explicite, pas un 500."""
+    res = client.post(
+        "/api/v1/seance/realisee",
+        json={"date": "pas-une-date", "gym_nom": "Bréa"},
+    )
+    assert res.status_code == 400
