@@ -16,9 +16,11 @@ import {
 } from "../seance-du-jour";
 
 /**
- * La contribution CroixCap des écrans racine : l'app est en français (`lang="fr"`) et sa page
- * d'accueil est glanceable — carte « Séance du jour » + badge d'état du cycle visibles sans ouvrir
- * le chat, qui s'ouvre en bottom-sheet non modale au-dessus de la home.
+ * La contribution CroixCap des écrans racine : l'app est en français (`lang="fr"`) et son écran
+ * principal respecte le contrat de vision (`docs/PRODUCT.md`, Vague 1) : (1) carte « Prochaine
+ * séance », (2) champ de texte du chat affiché en direct (transcript visible), (3) accès discret
+ * au reste (cycle & profil, carnet de croix) en pied de page — jamais en navigation de premier
+ * niveau. La sheet « Choisir » (options, salle, blocage) reste accessible en un geste depuis la carte.
  */
 
 const FR: RootTexts = {
@@ -72,7 +74,7 @@ interface MessageChatUI {
   confirmee?: boolean;
 }
 
-/** La home glanceable de CroixCap : badge d’état du cycle + carte « Séance du jour » + chat. */
+/** L’écran principal de CroixCap : badge d’état du cycle + carte « Prochaine séance » + champ de texte + accès discret. */
 export const Home = () => {
   const queryClient = useQueryClient();
   const { data, isPending, isError } = useQuery({
@@ -91,7 +93,6 @@ export const Home = () => {
   const [adaptationChoisie, setAdaptationChoisie] = useState("");
   const [erreur, setErreur] = useState("");
   const [enCours, setEnCours] = useState(false);
-  const [discuterOuvert, setDiscuterOuvert] = useState(false);
   const [messages, setMessages] = useState<MessageChatUI[]>([]);
   const [brouillon, setBrouillon] = useState("");
   const [chatEnCours, setChatEnCours] = useState(false);
@@ -236,12 +237,6 @@ export const Home = () => {
     <main className="mx-auto flex min-h-full max-w-2xl flex-col gap-4 bg-neutral-950 p-4 text-neutral-100">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-semibold">CroixCap</h1>
-        <a href="/cycle" className={boutonSecondaire}>
-          Cycle & profil
-        </a>
-        <a href="/carnet-de-croix" className={boutonSecondaire}>
-          Carnet de croix
-        </a>
         {data && (
           <p
             aria-label="État du cycle"
@@ -257,10 +252,10 @@ export const Home = () => {
       </header>
 
       <section
-        aria-label="Séance du jour"
+        aria-label="Prochaine séance"
         className="rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
       >
-        <h2 className="text-lg font-semibold">Séance du jour</h2>
+        <h2 className="text-lg font-semibold">Prochaine séance</h2>
         {data && (
           <p className="mt-1 text-sm text-neutral-400">
             {data.gym_nom} · palier proposé {data.palier_propose}
@@ -299,86 +294,77 @@ export const Home = () => {
         </ul>
       </section>
 
-      <div className="flex gap-2">
+      <div>
         <button type="button" className={bouton} onClick={() => setChatOuvert(true)}>
           Choisir
         </button>
-        <button
-          type="button"
-          className={boutonSecondaire}
-          aria-expanded={discuterOuvert}
-          onClick={() => setDiscuterOuvert(true)}
-        >
-          Discuter
-        </button>
       </div>
 
-      {discuterOuvert && (
-        <div
-          role="dialog"
-          aria-modal="false"
-          aria-label="Chat"
-          className="fixed inset-x-0 bottom-0 z-10 rounded-t-2xl border border-neutral-800 bg-neutral-900 p-4 md:inset-x-auto md:inset-y-0 md:right-0 md:h-full md:w-96 md:rounded-l-2xl md:rounded-tr-none"
-        >
-          <div className="mx-auto flex max-w-2xl flex-col gap-3">
-            <h2 className="text-lg font-semibold">Discuter avec CroixCap</h2>
-            <ul className="flex flex-col gap-2" aria-label="Messages du chat">
-              {messages.map((message, index) => (
-                <li
-                  key={index}
-                  className={
-                    message.role === "moi"
-                      ? "self-end rounded-xl bg-emerald-400 px-3 py-2 text-neutral-950"
-                      : "self-start rounded-xl bg-neutral-950 px-3 py-2 text-neutral-100"
-                  }
+      <section
+        aria-label="Chat avec CroixCap"
+        className="flex flex-col gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
+      >
+        <h2 className="text-lg font-semibold">Discuter avec CroixCap</h2>
+        <ul className="flex flex-col gap-2" aria-label="Messages du chat">
+          {messages.map((message, index) => (
+            <li
+              key={index}
+              className={
+                message.role === "moi"
+                  ? "self-end rounded-xl bg-emerald-400 px-3 py-2 text-neutral-950"
+                  : "self-start rounded-xl bg-neutral-950 px-3 py-2 text-neutral-100"
+              }
+            >
+              <p className="text-sm">{message.texte}</p>
+              {message.action && (
+                <button
+                  type="button"
+                  className={boutonSecondaire + " mt-2"}
+                  disabled={chatEnCours || message.confirmee}
+                  onClick={() => confirmerAction(message.action!)}
                 >
-                  <p className="text-sm">{message.texte}</p>
-                  {message.action && (
-                    <button
-                      type="button"
-                      className={boutonSecondaire + " mt-2"}
-                      disabled={chatEnCours || message.confirmee}
-                      onClick={() => confirmerAction(message.action!)}
-                    >
-                      {message.confirmee
-                        ? `Confirmée — ${message.action.type}`
-                        : `Confirmer — ${message.action.type}`}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-            {erreur && (
-              <p role="alert" className="text-sm text-red-400">
-                {erreur}
-              </p>
-            )}
-            <label className="flex flex-col gap-1 text-sm">
-              Message
-              <input
-                className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
-                value={brouillon}
-                onChange={(e) => setBrouillon(e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className={bouton}
-              disabled={brouillon.trim() === "" || chatEnCours}
-              onClick={() => void envoyerMessage()}
-            >
-              Envoyer
-            </button>
-            <button
-              type="button"
-              className={boutonSecondaire}
-              onClick={() => setDiscuterOuvert(false)}
-            >
-              Fermer
-            </button>
-          </div>
-        </div>
-      )}
+                  {message.confirmee
+                    ? `Confirmée — ${message.action.type}`
+                    : `Confirmer — ${message.action.type}`}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {erreur && (
+          <p role="alert" className="text-sm text-red-400">
+            {erreur}
+          </p>
+        )}
+        <label className="flex flex-col gap-1 text-sm">
+          Message
+          <input
+            className="min-h-[44px] rounded-lg border border-neutral-700 bg-neutral-950 px-3"
+            value={brouillon}
+            onChange={(e) => setBrouillon(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className={bouton}
+          disabled={brouillon.trim() === "" || chatEnCours}
+          onClick={() => void envoyerMessage()}
+        >
+          Envoyer
+        </button>
+      </section>
+
+      <footer className="mt-auto flex items-center gap-4 pt-2 text-sm text-neutral-500">
+        <a href="/cycle" className="underline decoration-neutral-700 underline-offset-4">
+          Cycle & profil
+        </a>
+        <a
+          href="/carnet-de-croix"
+          className="underline decoration-neutral-700 underline-offset-4"
+        >
+          Carnet de croix
+        </a>
+      </footer>
 
       {chatOuvert && (
         <div
@@ -406,11 +392,6 @@ export const Home = () => {
                 </li>
               ))}
             </ul>
-            {erreur && (
-              <p role="alert" className="text-sm text-red-400">
-                {erreur}
-              </p>
-            )}
             <fieldset className="flex flex-col gap-2 rounded-xl border border-neutral-800 p-3">
               <legend className="px-1 text-sm font-semibold">
                 Séance dans une autre salle
