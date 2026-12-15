@@ -455,9 +455,47 @@ def test_propose_session_ecarte_aussi_les_proposees_zombie_des_autres_salles_du_
     le ménage de ``propose_session`` l'écarte aussi, pas seulement la salle du jour."""
     premiere = propose_session(session, maintenant=MAINTENANT)
 
-    seconde = propose_session(session, gym_nom="Salle Zombie", maintenant=MAINTENANT)
+    # Vague 2 (#76) : salle inconnue → on fournit l'état du jour (profil appris) pour la créer.
+    seconde = propose_session(
+        session,
+        gym_nom="Salle Zombie",
+        etat_du_jour={"frequentation": "calme"},
+        maintenant=MAINTENANT,
+    )
 
     ecartees = session.exec(select(Seance).where(Seance.statut == "ecartee")).all()
     assert {s.id for s in ecartees} == {o.seance_id for o in premiere.options}
     proposees = session.exec(select(Seance).where(Seance.statut == "proposee")).all()
     assert {s.id for s in proposees} == {o.seance_id for o in seconde.options}
+
+
+def test_propose_session_salle_inconnue_sans_etat_du_jour_pose_des_questions_sans_creer(
+    session: Session,
+) -> None:
+    """Vague 2 (#76, docs/PRODUCT.md, intention salle) : une salle inconnue sans état du jour ne
+    doit PAS être créée silencieusement — le workflow renvoie 2-3 questions ciblées
+    (``questions_salle``) et aucune option ; le profil sera construit à la réponse."""
+    proposition = propose_session(session, gym_nom="Salle Inconnue", maintenant=MAINTENANT)
+
+    assert proposition.gym_nom == "Salle Inconnue"
+    assert len(proposition.questions_salle) == 3
+    assert proposition.options == []
+    # Aucune salle créée, aucune séance écrite.
+    assert session.exec(select(Gym).where(Gym.nom == "Salle Inconnue")).first() is None
+    assert session.exec(select(Seance).where(Seance.statut == "proposee")).first() is None
+
+
+def test_propose_session_salle_inconnue_avec_etat_du_jour_cree_le_profil_pour_la_prochaine_fois(
+    session: Session,
+) -> None:
+    """Vague 2 (#76) : avec l'état du jour (réponses aux questions), la salle est créée AVEC son
+    profil persisté — il sera relu tel quel à la prochaine visite."""
+    etat = {"frequentation": "pleine", "kilter_disponible": False, "sections_fermees": ["secteur A"]}
+    proposition = propose_session(
+        session, gym_nom="Nouvelle Salle", etat_du_jour=etat, maintenant=MAINTENANT
+    )
+
+    assert proposition.questions_salle == []
+    assert len(proposition.options) > 0
+    gym = session.exec(select(Gym).where(Gym.nom == "Nouvelle Salle")).one()
+    assert gym.etat_du_jour == etat

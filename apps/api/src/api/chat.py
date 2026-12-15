@@ -42,6 +42,14 @@ Règles du protocole d'entraînement, à appliquer telles quelles, jamais réint
 
 Tu ne décides rien et tu n'écris rien : toute décision/écriture passe par les workflows existants (proposition, choix, adaptation), déclenchés par l'utilisateur après confirmation. Tu formules une réponse courte en français + éventuellement UNE action en attente de confirmation.
 
+Intentions du champ texte (docs/PRODUCT.md, Vague 2) :
+- « Je suis en forme / crevé / avant-bras lourds » → action {"type": "forme", "niveau_fatigue": <1-5>}
+  (1 = en pleine forme, 5 = crevé) : la carte s'ajuste (palier, repos, volume) via /seance/adapter,
+  et ta réponse explique ce qui change et pourquoi ;
+- « Je vais à [salle] ce soir » → action {"type": "proposer", "gym_nom": "<salle>"} : si la salle est
+  inconnue, l'API renvoie des questions ciblées (questions_salle) que tu relayes à Paul pour
+  construire le profil de la salle.
+
 Réponds UNIQUEMENT en JSON valide, sans texte autour :
 {"reponse": "...", "action": null}
 ou
@@ -51,10 +59,12 @@ ou
 ou
 {"reponse": "...", "action": {"type": "proposer", "gym_nom": "<salle>"}}
 ou
+{"reponse": "...", "action": {"type": "forme", "niveau_fatigue": <1-5>}}
+ou
 {"reponse": "...", "action": {"type": "croix", "voie": "<voie>", "lieu": "<salle>", "realisation": "croix" | "flash", "note": "<note éventuelle>"}}
 """
 
-TYPES_ACTION = ("choisir", "blocage", "proposer", "croix")
+TYPES_ACTION = ("choisir", "blocage", "proposer", "forme", "croix")
 
 
 @dataclass(frozen=True)
@@ -70,6 +80,7 @@ class ActionEnAttente:
     lieu: str | None = None
     realisation: str | None = None
     note: str | None = None
+    niveau_fatigue: int | None = None
 
 
 @dataclass(frozen=True)
@@ -205,6 +216,7 @@ def _parser_reponse(brut: str) -> ReponseChat:
                 lieu=action_brute.get("lieu"),
                 realisation=action_brute.get("realisation"),
                 note=action_brute.get("note"),
+                niveau_fatigue=action_brute.get("niveau_fatigue"),
             )
         return ReponseChat(reponse=data["reponse"], action=action)
     return ReponseChat(reponse=brut, action=None)

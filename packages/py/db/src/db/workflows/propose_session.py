@@ -13,7 +13,7 @@ sans chute ; chute en série 1-2 = redescente immédiate du palier ; pompe >= 8/
 rouges.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -83,6 +83,9 @@ class PropositionSeance:
     repos_allonge: bool
     blocages_suggeres: list[str]
     options: list[OptionSeance]
+    # Vague 2 (docs/PRODUCT.md, intention salle) : salle inconnue sans état du jour → l'app pose
+    # ces 2-3 questions ciblées AVANT de créer la salle ; le profil est persisté à la réponse.
+    questions_salle: list[str] = field(default_factory=list)
 
 
 def blocages_suggeres(gym: Gym) -> list[str]:
@@ -131,8 +134,18 @@ def _derniere_seance_realisee(session: Session, module_id: int) -> Seance | None
     ).first()
 
 
-def _gym(session: Session, gym_nom: str | None, etat_du_jour: dict[str, Any] | None) -> Gym:
-    """La salle demandée ; une salle non enregistrée est créée à la volée (via le chat)."""
+# Vague 2 (docs/PRODUCT.md, intention salle) : questions ciblées posées pour une salle inconnue,
+# avant création — le profil de salle est appris par questions successives, jamais deviné.
+QUESTIONS_SALLE = [
+    "Fréquentation de la salle en ce moment : calme, modérée ou pleine ?",
+    "Le Kilter (ou le panneau motorisé) est-il disponible ?",
+    "Des sections sont-elles fermées aujourd'hui ?",
+]
+
+
+def _gym(session: Session, gym_nom: str | None, etat_du_jour: dict[str, Any] | None) -> Gym | None:
+    """La salle demandée. Une salle inconnue n'est créée qu'avec son état du jour (profil appris) ;
+    sinon ``None`` est renvoyé et l'appelant pose ``QUESTIONS_SALLE`` avant création (Vague 2)."""
     if gym_nom is None:
         gym = session.exec(select(Gym).order_by(Gym.id)).first()
         if gym is None:
@@ -140,7 +153,9 @@ def _gym(session: Session, gym_nom: str | None, etat_du_jour: dict[str, Any] | N
         return gym
     gym = session.exec(select(Gym).where(Gym.nom == gym_nom)).first()
     if gym is None:
-        gym = Gym(nom=gym_nom, etat_du_jour=etat_du_jour or {})
+        if etat_du_jour is None:
+            return None
+        gym = Gym(nom=gym_nom, etat_du_jour=etat_du_jour)
         session.add(gym)
         session.flush()
     elif etat_du_jour is not None:
@@ -354,6 +369,22 @@ def propose_session(
     maintenant = maintenant or datetime.now(UTC)
     module = _module_actif(session, maintenant)
     gym = _gym(session, gym_nom, etat_du_jour)
+    if gym is None:
+        # Salle inconnue sans état du jour (Vague 2, intention salle) : aucune écriture, aucune
+        # salle créée — l'app pose les questions ciblées et construira le profil à la réponse.
+        assert gym_nom is not None
+        derniere = _derniere_seance_realisee(session, module.id)
+        return PropositionSeance(
+            gym_nom=gym_nom,
+            palier_actuel=module.palier_actuel,
+            palier_propose=_palier_propose(module.palier_actuel, derniere),
+            recuperation_restante_minutes=_recuperation_restante_minutes(derniere, maintenant),
+            repos_allonge=derniere is not None
+            and any(p >= SEUIL_POMPE_ALERTE for p in derniere.pompe_par_serie),
+            blocages_suggeres=[],
+            options=[],
+            questions_salle=list(QUESTIONS_SALLE),
+        )
     for ancienne in session.exec(
         select(Seance).where(
             Seance.statut == "proposee",

@@ -34,6 +34,7 @@ class ActionEnAttenteDTO(BaseModel):
     lieu: str | None = None
     realisation: str | None = None
     note: str | None = None
+    niveau_fatigue: int | None = None
 
 
 class ReponseChatDTO(BaseModel):

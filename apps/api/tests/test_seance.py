@@ -233,3 +233,35 @@ def test_proposer_dans_une_autre_salle_ecarte_les_zombie_de_la_salle_du_jour(
         s.gym_id != session.exec(select(Gym).where(Gym.nom == "BlocParty")).one().id
         for s in session.exec(select(Seance).where(Seance.statut == "proposee")).all()
     )  # les nouvelles sont bien à Annot
+
+
+def test_post_proposer_salle_inconnue_sans_etat_renvoie_des_questions_sans_creer(
+    client: TestClient, session: Session
+) -> None:
+    """Vague 2 (#76, docs/PRODUCT.md, intention salle) : salle inconnue sans état du jour → 200
+    avec 2-3 ``questions_salle``, aucune salle créée, aucune option écrite."""
+    res = client.post("/api/v1/seance/proposer", json={"gym_nom": "Salle Inconnue"})
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["gym_nom"] == "Salle Inconnue"
+    assert len(data["questions_salle"]) == 3
+    assert data["options"] == []
+    assert session.exec(select(Gym).where(Gym.nom == "Salle Inconnue")).first() is None
+
+
+def test_post_proposer_salle_inconnue_avec_etat_cree_le_profil_persistant(
+    client: TestClient, session: Session
+) -> None:
+    """Vague 2 (#76) : avec l'état du jour (réponses aux questions), la salle est créée avec son
+    profil persisté pour la prochaine fois."""
+    etat = {"frequentation": "calme", "kilter_disponible": True}
+    res = client.post(
+        "/api/v1/seance/proposer", json={"gym_nom": "Nouvelle Salle", "etat_du_jour": etat}
+    )
+
+    assert res.status_code == 200
+    assert res.json()["questions_salle"] == []
+    assert len(res.json()["options"]) > 0
+    gym = session.exec(select(Gym).where(Gym.nom == "Nouvelle Salle")).one()
+    assert gym.etat_du_jour == etat
