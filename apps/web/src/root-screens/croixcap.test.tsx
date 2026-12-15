@@ -870,3 +870,33 @@ describe("vague 3 (#78) — intentions 3 et 4 du champ texte", () => {
     expect(await screen.findByLabelText("Ajustement proposé sur la carte")).toBeTruthy();
   });
 });
+
+describe("vague 5 (#82) — audit UX : états d'erreur avec réessai", () => {
+  test("un échec de chargement de la home affiche une alerte + un bouton « Réessayer » qui relance le GET", async () => {
+    // Audit #60 : état d'erreur explicite avec réessai, pas un « Chargement… » figé.
+    let echecs = 0;
+    globalThis.fetch = mock(async (url: unknown, init?: RequestInit) => {
+      appels.push({ url: String(url), init });
+      if (String(url).endsWith("/api/v1/seance/du-jour")) {
+        echecs += 1;
+        if (echecs === 1) {
+          return new Response(JSON.stringify({ detail: "boom" }), {
+            status: 500,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return reponse(PROPOSITION);
+      }
+      return reponse(PROPOSITION);
+    }) as unknown as typeof fetch;
+
+    renderHome();
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Réessayer" }));
+
+    // La carte revient après le réessai.
+    expect(await screen.findByText("Prochaine séance")).toBeTruthy();
+    expect(appels.filter((a) => a.url.endsWith("/api/v1/seance/du-jour")).length).toBe(2);
+  });
+});
