@@ -194,7 +194,7 @@ export const Home = () => {
 
   const declarerBlocage = async (blocage?: string, texteLibre?: string) => {
     const seanceId = choix ?? data?.options[0]?.seance_id;
-    if (!seanceId) return;
+    if (!seanceId) throw new Error("Aucune séance du jour à adapter.");
     setEnCours(true);
     setErreur("");
     try {
@@ -207,6 +207,8 @@ export const Home = () => {
       setAdaptationChoisie("");
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Échec de la déclaration du blocage.");
+      // Propage : confirmerAction ne doit marquer « confirmee » que si l'appel réussit (ticket #67).
+      throw e;
     } finally {
       setEnCours(false);
     }
@@ -233,6 +235,8 @@ export const Home = () => {
       await queryClient.invalidateQueries({ queryKey: ["seance-du-jour"] });
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Échec de l'enregistrement du choix.");
+      // Propage : confirmerAction ne doit marquer « confirmee » que si l'appel réussit (ticket #67).
+      throw e;
     } finally {
       setEnCours(false);
     }
@@ -478,7 +482,8 @@ export const Home = () => {
                     className={boutonSecondaire}
                     aria-pressed={choix === option.seance_id || option.statut === "choisie"}
                     disabled={enCours}
-                    onClick={() => choisir(option.seance_id)}
+                    // L'erreur est déjà affichée par le wrapper ; on avale ici la rejection propagée.
+                    onClick={() => void choisir(option.seance_id).catch(() => {})}
                   >
                     {option.titre}
                     {choix === option.seance_id || option.statut === "choisie" ? " — choisie" : ""}
@@ -548,7 +553,8 @@ export const Home = () => {
                       type="button"
                       className={boutonSecondaire}
                       disabled={enCours}
-                      onClick={() => declarerBlocage(blocage)}
+                      // L'erreur est déjà affichée par le wrapper ; on avale ici la rejection propagée.
+                      onClick={() => void declarerBlocage(blocage).catch(() => {})}
                     >
                       {ETIQUETTES_BLOCAGE[blocage] ?? blocage}
                     </button>
@@ -566,7 +572,8 @@ export const Home = () => {
                   type="button"
                   className={bouton}
                   disabled={texteBlocage.trim() === "" || enCours}
-                  onClick={() => declarerBlocage(undefined, texteBlocage)}
+                  // L'erreur est déjà affichée par le wrapper ; on avale ici la rejection propagée.
+                  onClick={() => void declarerBlocage(undefined, texteBlocage).catch(() => {})}
                 >
                   Déclarer
                 </button>
