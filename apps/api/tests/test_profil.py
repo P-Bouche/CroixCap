@@ -110,3 +110,50 @@ def test_post_profil_sans_profile_seed_renvoie_400(session: Session) -> None:
         res = client_vide.post("/api/v1/profil", json=MAJ_VALIDE)
         assert res.status_code == 400
         assert "seed" in res.json()["detail"]
+
+
+def test_post_cycle_fin_de_cycle_bloque_sans_radar_re_note(
+    client: TestClient, session: Session
+) -> None:
+    """Ticket #6 : fin de cycle atteinte (plan ramené à hier) mais radar non re-neté → 400, rien n'écrit."""
+    from datetime import date
+
+    from db.models.plan_macro import PlanMacro
+
+    plan = session.exec(select(PlanMacro)).one()
+    plan.date_fin = date(2026, 12, 4)  # fin de cycle atteinte « aujourd'hui » (2026-12-05)
+    session.add(plan)
+    session.commit()
+
+    res = client.post("/api/v1/cycle/fin-de-cycle", json={"radar": None})
+
+    assert res.status_code == 400
+    assert "radar" in res.json()["detail"].lower()
+    assert session.exec(select(Profile)).one().radar == RADAR_PAUL
+
+
+def test_post_cycle_fin_de_cycle_recommande_le_module_suivant_et_met_a_jour_le_plan(
+    client: TestClient, session: Session
+) -> None:
+    """Ticket #6 : radar re-neté avec le domaine Mental dégradé → module « mental », nouveau plan macro."""
+    from datetime import date
+
+    from db.models.cycle_module import CycleModule
+    from db.models.plan_macro import PlanMacro
+
+    plan = session.exec(select(PlanMacro)).one()
+    plan.date_fin = date(2026, 12, 4)
+    session.add(plan)
+    session.commit()
+    nouveau_radar = {d: dict(axes) for d, axes in RADAR_PAUL.items()}
+    nouveau_radar["Mental"] = {axe: 1 for axe in nouveau_radar["Mental"]}
+
+    res = client.post("/api/v1/cycle/fin-de-cycle", json={"radar": nouveau_radar})
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["cycle_termine"] is True
+    assert data["module_suivant"] == "mental"
+    assert session.exec(select(Profile)).one().radar == nouveau_radar
+    module = session.exec(select(CycleModule).where(CycleModule.nom == "mental")).one()
+    assert module.palier_actuel == "1"

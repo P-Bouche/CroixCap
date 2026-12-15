@@ -86,6 +86,9 @@ class PropositionSeance:
     # Vague 2 (docs/PRODUCT.md, intention salle) : salle inconnue sans état du jour → l'app pose
     # ces 2-3 questions ciblées AVANT de créer la salle ; le profil est persisté à la réponse.
     questions_salle: list[str] = field(default_factory=list)
+    # Fin de cycle (ticket #6) : le plan macro actif a atteint sa date de fin → re-scoring du
+    # radar obligatoire avant la transition (workflow ``end_of_cycle_review``).
+    fin_de_cycle: bool = False
 
 
 def blocages_suggeres(gym: Gym) -> list[str]:
@@ -124,6 +127,13 @@ def _module_actif(session: Session, maintenant: datetime) -> CycleModule:
     if module is None:
         raise ValueError("Aucun CycleModule enregistré — le seed doit d'abord être appliqué.")
     return module
+
+
+def fin_de_cycle(session: Session, maintenant: datetime) -> bool:
+    """La fin de cycle est atteinte quand le plan macro actif dépasse sa ``date_fin``
+    (détection partagée avec le workflow ``end_of_cycle_review`` et le badge d'état)."""
+    plan = _plan_actif(session, maintenant)
+    return plan is not None and plan.date_fin <= maintenant.date()
 
 
 def _derniere_seance_realisee(session: Session, module_id: int) -> Seance | None:
@@ -349,6 +359,7 @@ def seance_du_jour(session: Session, maintenant: datetime | None = None) -> Prop
         repos_allonge=repos_allonge,
         blocages_suggeres=blocages_suggeres(gym),
         options=options,
+        fin_de_cycle=fin_de_cycle(session, maintenant),
     )
 
 
@@ -384,6 +395,7 @@ def propose_session(
             blocages_suggeres=[],
             options=[],
             questions_salle=list(QUESTIONS_SALLE),
+            fin_de_cycle=fin_de_cycle(session, maintenant),
         )
     for ancienne in session.exec(
         select(Seance).where(
@@ -431,6 +443,7 @@ def propose_session(
         repos_allonge=repos_allonge,
         blocages_suggeres=blocages_suggeres(gym),
         options=options,
+        fin_de_cycle=fin_de_cycle(session, maintenant),
     )
 
 

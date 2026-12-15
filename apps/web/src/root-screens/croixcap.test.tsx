@@ -199,6 +199,13 @@ describe("écran principal — contrat de vision (Vague 1, #74, docs/PRODUCT.md)
     ).toBe("/carnet-de-croix");
   });
 
+  test("le badge affiche « Fin de cycle — re-noter le radar » quand le cycle est terminé", async () => {
+    etatDuJour = { ...PROPOSITION, fin_de_cycle: true };
+    renderHome();
+
+    expect(await screen.findByText(/Fin de cycle — re-noter le radar/u)).toBeTruthy();
+  });
+
   test("la carte « Prochaine séance » et le badge du cycle sont visibles sans ouvrir le chat", async () => {
     renderHome();
 
