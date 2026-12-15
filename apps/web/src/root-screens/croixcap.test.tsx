@@ -394,7 +394,7 @@ describe("chatbot ancré (ticket #39)", () => {
     renderHome();
 
     expect(await screen.findByLabelText("Message")).toBeTruthy();
-    expect(screen.queryByRole("dialog", { name: "Chat" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Choisir la séance" })).toBeNull();
   });
 
   test("envoyer un message appelle POST /api/v1/chat/message et affiche la réponse", async () => {
@@ -712,21 +712,18 @@ describe("échec de confirmation d’une action chat (ticket #67)", () => {
       }) as unknown as typeof fetch;
 
       renderHome();
-      fireEvent.click(await screen.findByRole("button", { name: "Discuter" }));
       fireEvent.change(screen.getByLabelText("Message"), { target: { value: "go" } });
       fireEvent.click(screen.getByRole("button", { name: "Envoyer" }));
 
       const confirmer = await screen.findByRole("button", { name: `Confirmer — ${cas.type}` });
       fireEvent.click(confirmer);
 
-      const dialog = screen.getByRole("dialog", { name: "Chat" });
-      const alerte = await within(dialog).findByRole("alert");
+      // Le chat est inline (Vague 5) : alerte et boutons restent sur l'écran principal.
+      const alerte = await screen.findByRole("alert");
       expect(alerte.textContent).toContain(cas.detail);
       // Ticket #67 : l'échec ne doit pas marquer le message « confirmee ».
-      expect(within(dialog).queryByRole("button", { name: `Confirmée — ${cas.type}` })).toBeNull();
-      expect(
-        within(dialog).getByRole("button", { name: `Confirmer — ${cas.type}` })
-      ).toBeTruthy();
+      expect(screen.queryByRole("button", { name: `Confirmée — ${cas.type}` })).toBeNull();
+      expect(screen.getByRole("button", { name: `Confirmer — ${cas.type}` })).toBeTruthy();
     });
   }
 });
