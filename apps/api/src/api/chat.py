@@ -192,14 +192,16 @@ def construire_snapshot(session: Session, maintenant: datetime | None = None) ->
 
 
 def _appel_llm(messages: list[dict[str, str]]) -> str:
-    """Un appel chat au LLM, isolé ici pour être simulé dans les tests."""
-    from utils.mistral import mistral_client
+    """Un appel chat au LLM, isolé ici pour être simulé dans les tests.
 
-    reponse = mistral_client().chat.complete(model=MODELE_CHAT, messages=messages)
-    contenu = reponse.choices[0].message.content
-    if isinstance(contenu, str):
-        return contenu
-    return "".join(part.text for part in contenu if getattr(part, "type", None) == "text")
+    Toute la couche IA passe par l'interface unique ``AiProvider``
+    (docs/PRODUCT.md, « Isolation de la couche modèle ») : le provider est choisi
+    par configuration (``AI_PROVIDER``), cloud par défaut. Aucun changement de
+    comportement observable en cloud.
+    """
+    from api.ai import ai_provider_from_env
+
+    return ai_provider_from_env().complete_chat(messages, model=MODELE_CHAT)
 
 
 def _parser_reponse(brut: str) -> ReponseChat:

@@ -2,6 +2,7 @@
 
 ## Contexte
 
+- **Contrat de vision : `docs/PRODUCT.md` (réalignement produit, décisions du 10 décembre 2026 figées). Toute vague de code cite le contrat de vision (`docs/PRODUCT.md`) et démontre qu'elle ne le viole pas.**
 - Avant de toucher aux règles d'entraînement, au modèle de données ou aux workflows : lire `docs/2026-12-04-app-escalade-design.md` (design approuvé, source de vérité).
 - Pour la correspondance Vibe Studio → scaffold (stack, noms de modules, notes pédagogiques) : lire `docs/2026-12-04-app-escalade-plan.md`.
 - Utiliser le vocabulaire de `GLOSSARY.md` (palier, pompe, 4x4, resi, CR, blocage, carnet de croix).

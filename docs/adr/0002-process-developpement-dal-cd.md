@@ -1,0 +1,3 @@
+# Process de développement : niveau DAL C/D
+
+Décision (2026-12-05) : CroixCap adopte un process inspiré de DO-178/ECSS calibré **DAL C/D**, pas DAL A — l'app est personnelle et ne présente pas de risque pour des personnes. On conserve la traçabilité exigence→test→code, les tests rejoués par l'orchestrateur, la revue outillée systématique (code-review, ponytail-review) et les branches protégées ; la revue humaine est systématique sur les zones à risque (règles du protocole, schéma, sécurité) et en spot-check ailleurs. Détails dans `docs/PROCESS.md`. Considéré et écarté : DAL A (revue indépendante formelle à chaque changement) — disproportionné pour un projet solo, et impossible en pratique (un seul compte GitHub, auto-approbation interdite).
