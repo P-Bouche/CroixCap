@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlmodel import Session, select
 
+from db.contrats.regles import valider_regles_progression
 from db.models.exercise_db import ExerciseDB
 from db.models.gym import Gym
 from db.models.seance import Seance
@@ -134,7 +135,12 @@ def construire_snapshot(session: Session, maintenant: datetime | None = None) ->
             "nom": module.nom,
             "palier_actuel": module.palier_actuel,
             "palier_propose": proposition.palier_propose,
-            "regles_progression": module.regles_progression,
+            # Lot 1a (ticket #92, AC4) : regles_progression n'est lu qu'au travers du schéma
+            # validé de sa famille — le LLM reçoit la forme du contrat, jamais du JSON libre
+            # réinterprété. Une version hors contrat lève une erreur explicite.
+            "regles_progression": valider_regles_progression(
+                module.regles_progression
+            ).model_dump(mode="json"),
         },
         "salle_du_jour": {
             "nom": proposition.gym_nom,
