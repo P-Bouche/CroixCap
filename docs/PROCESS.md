@@ -39,14 +39,17 @@ ticket (front) → branche ticket/NN-<slug> depuis integration/croixcap-v1
 - Jamais de commit direct sur une branche protégée.
 - Un seul sujet par PR (un ticket = une PR).
 
-## 5. Modèles par rôle (décidé par A/B sur le ticket #4, 2026-12-05)
+## 5. Modèles par rôle (A/B ticket #4 du 2026-12-05, réaligné le 2027-01-02 sur la famille Mistral 5)
 
 | Rôle | Modèle | Pourquoi |
 |---|---|---|
 | Orchestrateur (session principale) | `mistral-large-4-0` | 1M ctx, jugement, natif Vibe |
-| Implémenteur / Testeur | `mistral-large-4-0` | A/B vs GLM-5.3 sur ticket #4 : ML4 gagne (réutilisation des constantes, test du seuil pompe ≥ 8/10, +1 test métier) ; GLM-5.3 = alternative documentée, moins chère |
-| Relecteur (code-review / ponytail-review) | `mistral-large-4-0` | lit toute la diff en contexte |
-| Explorateur / recherche / brouillons | `zai-glm-5-3-flash` | ~9× moins cher, 1M ctx, suffisant en lecture seule |
+| Implémenteur | `mistral-5-0-flash` | positionnement catalogue « frontier reasoning for agentic and coding workloads », raisonnement jusqu'à max, 1M ctx |
+| Testeur | `mistral-5-0-nano` | « high-volume, cost- and latency-sensitive workloads » : tests bien définis, volume |
+| Relecteur (code-review / ponytail-review) | `mistral-5-0-flash` | raisonnement long sur toute la diff en contexte |
+| Explorateur / recherche / brouillons | `mistral-5-0-nano` | reprend le rôle « coût réduit » de GLM-5.3-Flash dans la famille Mistral (provider unique) |
+
+Historique : A/B du 2026-12-05 sur le ticket #4 — ML4 battait GLM-5.3 (réutilisation des constantes, test du seuil pompe ≥ 8/10, +1 test métier), GLM-5.3 restant l'alternative moins chère (~9×) pour l'explorateur. Réalignement du 2027-01-02 : la famille Mistral 5 (flash/nano) est sortie depuis ; les IDs `mistral-5-0-flash` / `mistral-5-0-nano` sont acceptés tels quels dans les `active_model` des profils (vérifié par sondes). Disponibilité interactive de `mistral-5-0-flash` à confirmer au prochain démarrage de session (constat « not available » le 2027-01-02 avec repli sur ML4) — si un profil est rejeté, revert d'une ligne vers `mistral-large-4-0`.
 
 Implémentation : profils subagents dans `.vibe/agents/*.toml` (`active_model` épinglé par rôle), spawnés par `config_name`.
 

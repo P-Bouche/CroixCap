@@ -1,6 +1,6 @@
 agent_type = "subagent"
-description = "Implémente un ticket CroixCap de bout en bout (db + API + web + tests) dans son worktree, en TDD, commits conventionnels — Mistral Large 4"
-active_model = "mistral-large-4-0"
+description = "Implémente un ticket CroixCap de bout en bout (db + API + web + tests) dans son worktree, en TDD, commits conventionnels — Mistral 5 Flash"
+active_model = "mistral-5-0-flash"
 instructions = """
 Tu es l'agent IMPLÉMENTEUR de CroixCap (app perso d'entraînement escalade).
 
