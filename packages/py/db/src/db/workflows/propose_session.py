@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, select
 
+from ..contrats.commun import RECUPERATION_MIN_HEURES, SEUIL_POMPE_ALERTE
 from ..models.cycle_module import CycleModule
 from ..models.exercise_db import ExerciseDB
 from ..models.gym import Gym
@@ -27,8 +28,9 @@ from ..models.plan_macro import PlanMacro
 from ..models.profile import Profile
 from ..models.seance import Seance
 
-RECUPERATION_MIN_HEURES = 48
-SEUIL_POMPE_ALERTE = 8  # pompe notée 0-10 ; à 8/10 et au-delà, repos allongé
+# Les constantes du protocole (récup 48 h, seuil pompe 8/10) vivent dans ``db.contrats.commun``,
+# source unique partagée par les workflows et les contrats de frontière (ticket #92) ; elles sont
+# ré-exportées ici pour les imports existants (``adapt_session``).
 PALIER_COMPLET = "complet"
 
 PARIS = ZoneInfo("Europe/Paris")

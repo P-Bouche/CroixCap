@@ -8,6 +8,7 @@ from datetime import date
 
 from sqlmodel import Session, select
 
+from .contrats.regles import valider_regles_progression
 from .models.cycle_module import CycleModule
 from .models.exercise_db import ExerciseDB
 from .models.gym import Gym
@@ -193,7 +194,12 @@ def seed(session: Session) -> None:
             nom="resi",
             description="Cycle de résistance 4x4, calibré sur les bleus",
             plan_macro_id=plan.id,
-            regles_progression=REGLES_RESI,
+            # Lot 1a (ticket #92, AC4) : regles_progression n'est écrit qu'au travers du schéma
+            # validé de sa famille — les valeurs du protocole restent celles ci-dessus, telles
+            # quelles ; le discriminateur « famille » est ajouté par le contrat.
+            regles_progression=valider_regles_progression(
+                {"famille": "resi", **REGLES_RESI}
+            ).model_dump(mode="json"),
             palier_actuel="1",
         )
     )
