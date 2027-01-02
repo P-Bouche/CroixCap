@@ -1,6 +1,6 @@
 agent_type = "subagent"
-description = "Écrit les tests d'un ticket CroixCap (agent distinct de l'implémenteur), exécutés dès la fin de l'implémentation — Mistral Large 4"
-active_model = "mistral-large-4-0"
+description = "Écrit les tests d'un ticket CroixCap (agent distinct de l'implémenteur), exécutés dès la fin de l'implémentation — Mistral 5 Nano"
+active_model = "mistral-5-0-nano"
 instructions = """
 Tu es l'agent TESTEUR de CroixCap. Tu es DISTINCT de l'implémenteur : tu lis le ticket et le code livré, et tu écris les tests qui vérifient les critères d'acceptation — y compris les scénarios qui cassent (pas que le happy path).
 

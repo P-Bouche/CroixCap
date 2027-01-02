@@ -72,8 +72,3 @@ permission = "always"
 
 [tools.mcp_github.get_pull_request]
 permission = "always"
-
-[[models]]
-name = "zai-glm-5-3-flash"
-provider = "mistral"
-alias = "zai-glm-5-3-flash"
