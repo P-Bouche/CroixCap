@@ -545,3 +545,52 @@ def test_appel_llm_repli_sur_mistral_small_latest_sans_ai_chat_model(
 
     assert chat._appel_llm(messages) == "réponse"
     fake_provider.complete_chat.assert_called_once_with(messages, model="mistral-small-latest")
+
+
+def test_post_chat_message_transmet_ai_chat_model_au_provider_quand_definie(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #93, critère « le chat utilise AI_CHAT_MODEL quand elle est définie », au seam public HTTP.
+
+    Tout le chemin endpoint → repondre_chat → _appel_llm → provider est exercé avec le vrai
+    _appel_llm ; seul le provider est simulé. Le modèle transmis doit être celui d'AI_CHAT_MODEL.
+    """
+    from unittest.mock import MagicMock
+
+    from api.ai import AiProvider
+
+    monkeypatch.setenv("AI_CHAT_MODEL", "mistral-large-latest")
+    fake_provider = MagicMock(spec=AiProvider)
+    fake_provider.complete_chat.return_value = json.dumps(
+        {"reponse": "Séance du jour proposée.", "action": None}, ensure_ascii=False
+    )
+    monkeypatch.setattr("api.ai.ai_provider_from_env", lambda: fake_provider)
+
+    res = client.post("/api/v1/chat/message", json={"message": "Quoi de prévu ?"})
+
+    assert res.status_code == 200
+    assert res.json()["reponse"] == "Séance du jour proposée."
+    fake_provider.complete_chat.assert_called_once()
+    assert fake_provider.complete_chat.call_args.kwargs["model"] == "mistral-large-latest"
+
+
+def test_post_chat_message_repli_mistral_small_latest_sans_ai_chat_model(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ticket #93, critère « sans variable définie, le repli mistral-small-latest s'applique », au seam HTTP."""
+    from unittest.mock import MagicMock
+
+    from api.ai import AiProvider
+
+    monkeypatch.delenv("AI_CHAT_MODEL", raising=False)
+    fake_provider = MagicMock(spec=AiProvider)
+    fake_provider.complete_chat.return_value = json.dumps(
+        {"reponse": "Séance du jour proposée.", "action": None}, ensure_ascii=False
+    )
+    monkeypatch.setattr("api.ai.ai_provider_from_env", lambda: fake_provider)
+
+    res = client.post("/api/v1/chat/message", json={"message": "Quoi de prévu ?"})
+
+    assert res.status_code == 200
+    fake_provider.complete_chat.assert_called_once()
+    assert fake_provider.complete_chat.call_args.kwargs["model"] == "mistral-small-latest"
