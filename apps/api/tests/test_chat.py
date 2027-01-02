@@ -481,3 +481,67 @@ def test_post_chat_message_renvoie_une_action_seance_realisee_avec_champs_struct
     assert action["pompe_max"] == 7
     # Rien n'est persisté avant confirmation par tap.
     assert session.exec(select(Seance).where(Seance.statut == "realisee")).first() is None
+
+
+# --- Ticket #93 : AI_CHAT_MODEL en variable d'environnement (repli mistral-small-latest) ---
+
+
+def test_modele_chat_from_env_utilise_ai_chat_model_quand_elle_est_definie() -> None:
+    """Ticket #93, critère « le chat utilise AI_CHAT_MODEL quand elle est définie »."""
+    from api.chat import modele_chat_from_env
+
+    assert modele_chat_from_env({"AI_CHAT_MODEL": "mistral-large-latest"}) == "mistral-large-latest"
+
+
+def test_modele_chat_from_env_repli_sur_mistral_small_latest_sans_la_variable() -> None:
+    """Ticket #93, critère « sans variable définie, le repli mistral-small-latest s'applique »."""
+    from api.chat import modele_chat_from_env
+
+    assert modele_chat_from_env({}) == "mistral-small-latest"
+
+
+def test_modele_chat_from_env_repli_aussi_si_la_variable_est_vide() -> None:
+    """Ticket #93 : une variable vide ou blanche ne doit pas partir en modèle "" vers le provider."""
+    from api.chat import modele_chat_from_env
+
+    assert modele_chat_from_env({"AI_CHAT_MODEL": "   "}) == "mistral-small-latest"
+
+
+def test_appel_llm_passe_ai_chat_model_au_provider_quand_elle_est_definie(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ticket #93 : au seam d'appel LLM, le modèle transmis au provider est celui d'AI_CHAT_MODEL."""
+    from unittest.mock import MagicMock
+
+    from api import chat
+    from api.ai import AiProvider
+
+    monkeypatch.setenv("AI_CHAT_MODEL", "mistral-large-latest")
+    fake_provider = MagicMock(spec=AiProvider)
+    fake_provider.complete_chat.return_value = "réponse"
+    monkeypatch.setattr("api.ai.ai_provider_from_env", lambda: fake_provider)
+
+    messages = [{"role": "user", "content": "salut"}]
+
+    assert chat._appel_llm(messages) == "réponse"
+    fake_provider.complete_chat.assert_called_once_with(messages, model="mistral-large-latest")
+
+
+def test_appel_llm_repli_sur_mistral_small_latest_sans_ai_chat_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ticket #93 : sans AI_CHAT_MODEL, le modèle transmis au provider reste mistral-small-latest."""
+    from unittest.mock import MagicMock
+
+    from api import chat
+    from api.ai import AiProvider
+
+    monkeypatch.delenv("AI_CHAT_MODEL", raising=False)
+    fake_provider = MagicMock(spec=AiProvider)
+    fake_provider.complete_chat.return_value = "réponse"
+    monkeypatch.setattr("api.ai.ai_provider_from_env", lambda: fake_provider)
+
+    messages = [{"role": "user", "content": "salut"}]
+
+    assert chat._appel_llm(messages) == "réponse"
+    fake_provider.complete_chat.assert_called_once_with(messages, model="mistral-small-latest")
