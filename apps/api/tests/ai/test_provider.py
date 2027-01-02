@@ -147,6 +147,9 @@ class TestChatMigration:
     def test_appel_llm_uses_the_provider_interface(self, monkeypatch) -> None:
         from api import chat
 
+        # Ticket #93 : sans AI_CHAT_MODEL, le modèle transmis reste le repli mistral-small-latest
+        # (le test épingle la valeur littérale, plus la constante devenue repli).
+        monkeypatch.delenv("AI_CHAT_MODEL", raising=False)
         fake_provider = MagicMock(spec=AiProvider)
         fake_provider.complete_chat.return_value = "réponse"
         monkeypatch.setattr("api.ai.ai_provider_from_env", lambda: fake_provider)
@@ -154,7 +157,7 @@ class TestChatMigration:
         result = chat._appel_llm(MESSAGES)
 
         assert result == "réponse"
-        fake_provider.complete_chat.assert_called_once_with(MESSAGES, model=chat.MODELE_CHAT)
+        fake_provider.complete_chat.assert_called_once_with(MESSAGES, model="mistral-small-latest")
 
     def test_appel_llm_default_provider_is_cloud(self, monkeypatch) -> None:
         monkeypatch.delenv("AI_PROVIDER", raising=False)
