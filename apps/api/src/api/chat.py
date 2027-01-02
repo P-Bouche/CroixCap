@@ -12,6 +12,7 @@ transitoire — jamais persistée ici.
 """
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,7 +25,24 @@ from db.models.gym import Gym
 from db.models.seance import Seance
 from db.workflows.propose_session import _filtre_du_jour, _module_actif, seance_du_jour
 
-MODELE_CHAT = "mistral-small-latest"
+# Ticket #93 (plan v1 §6) : « quel modèle, où » est une configuration, jamais une réécriture
+# (docs/PRODUCT.md, « Isolation de la couche modèle »). ``AI_CHAT_MODEL`` pilote le modèle de
+# chat ; repli sur mistral-small-latest si la variable est absente ou vide. Sujet applicatif,
+# distinct du banc de modèles des sous-agents : aucun modèle par défaut du harnais n'est touché.
+AI_CHAT_MODEL_ENV = "AI_CHAT_MODEL"
+MODELE_CHAT_REPLI = "mistral-small-latest"
+
+
+def modele_chat_from_env(environ: dict[str, str] | None = None) -> str:
+    """Résout le modèle de chat depuis ``AI_CHAT_MODEL`` (ticket #93).
+
+    Repli sur ``MODELE_CHAT_REPLI`` si la variable est absente ou vide : sans configuration, le
+    comportement est strictement identique à celui d'avant le ticket. ``environ`` est injectable
+    pour les tests, sur le modèle d'``ai_provider_from_env``.
+    """
+    env = environ if environ is not None else os.environ
+    return env.get(AI_CHAT_MODEL_ENV, "").strip() or MODELE_CHAT_REPLI
+
 
 # Bornes du snapshot : le LLM ne voit que ce qu'on lui envoie.
 MAX_SEANCES_SNAPSHOT = 5
@@ -197,11 +215,12 @@ def _appel_llm(messages: list[dict[str, str]]) -> str:
     Toute la couche IA passe par l'interface unique ``AiProvider``
     (docs/PRODUCT.md, « Isolation de la couche modèle ») : le provider est choisi
     par configuration (``AI_PROVIDER``), cloud par défaut. Aucun changement de
-    comportement observable en cloud.
+    comportement observable en cloud. Le modèle est résolu par ``modele_chat_from_env``
+    (``AI_CHAT_MODEL``, repli mistral-small-latest — ticket #93).
     """
     from api.ai import ai_provider_from_env
 
-    return ai_provider_from_env().complete_chat(messages, model=MODELE_CHAT)
+    return ai_provider_from_env().complete_chat(messages, model=modele_chat_from_env())
 
 
 def _parser_reponse(brut: str) -> ReponseChat:
